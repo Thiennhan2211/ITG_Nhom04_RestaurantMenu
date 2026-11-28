@@ -569,13 +569,19 @@ router.get('/orders', JwtUtil.requireRole('admin', 'receptionist', 'kitchen'), a
   });
 });
 
-router.put('/orders/status/:id', JwtUtil.requireRole('admin', 'receptionist', 'kitchen'), async (req, res) => {
+router.put('/orders/status/:id', JwtUtil.requireRole('kitchen'), async (req, res) => {
   const status = String(req.body.status || '').trim().toUpperCase();
-  if (!['PENDING', 'COOKING', 'APPROVED', 'COMPLETED', 'CANCELED', 'CANCELLED'].includes(status)) {
+  if (!['COOKING', 'COMPLETED'].includes(status)) {
     return res.status(400).json({ success: false, message: 'Trạng thái đơn hàng không hợp lệ.' });
   }
   const previous = await Order.findById(req.params.id);
   if (!previous) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+  const validTransition = status === 'COOKING'
+    ? previous.status === 'PENDING'
+    : ['COOKING', 'APPROVED'].includes(previous.status);
+  if (!validTransition) {
+    return res.status(409).json({ success: false, message: 'Đơn hàng đã được cập nhật hoặc không thể chuyển sang trạng thái này.' });
+  }
   const update = { $set: { status } };
   if (status === 'COMPLETED' && previous.status !== 'COMPLETED') update.$set.completedAt = new Date();
   if (status !== 'COMPLETED') update.$unset = { completedAt: 1 };
@@ -813,6 +819,33 @@ router.put('/customers/status/:id', JwtUtil.requireRole('admin'), async (req, re
   res.json(customer);
 });
 
+router.post('/reception/customers', JwtUtil.requireRole('receptionist'), async (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 100);
+  const phone = String(req.body.phone || '').trim().slice(0, 30);
+  const username = String(req.body.username || '').trim().slice(0, 60);
+  const password = String(req.body.password || '');
+  const email = String(req.body.email || '').trim().slice(0, 150);
+  const review = String(req.body.review || '').trim().slice(0, 1000);
+  const rating = Number(req.body.rating);
+  if (!name || !phone || !username || password.length < 6 || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập tên, số điện thoại, tên đăng nhập, mật khẩu từ 6 ký tự và đánh giá từ 1 đến 5 sao.' });
+  }
+
+  const usernamePattern = new RegExp(`^${escapeRegex(username)}$`, 'i');
+  const existingCustomer = await Customer.findOne({ $or: [{ phone }, { username: usernamePattern }] });
+  if (existingCustomer) {
+    return res.status(409).json({ success: false, message: 'Số điện thoại hoặc tên đăng nhập đã được sử dụng.' });
+  }
+
+  const customer = await Customer.create({
+    name, phone, username, password, email, rating, review, cdate: new Date(), active: 1
+  });
+  return res.status(201).json({
+    success: true,
+    customer: { id: customer._id, name: customer.name, username: customer.username, phone: customer.phone, rating: customer.rating }
+  });
+});
+
 // 5. MÃ GIẢM GIÁ (VOUCHER)
 router.get('/vouchers', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
@@ -923,7 +956,7 @@ router.get('/reports', JwtUtil.requireRole('admin'), async (req, res) => {
       }
     };
 
-    const [revenueByDay, costByDay, orders, customerCounts, products, pendingOrders, topItems] = await Promise.all([
+    const [revenueByDay, costByDay, ordersByDay, customersByDay, orders, customerCounts, products, pendingOrders, topItems] = await Promise.all([
       Order.aggregate([
         { $match: paidOrderMatch },
         { $group: {
@@ -950,6 +983,23 @@ router.get('/reports', JwtUtil.requireRole('admin'), async (req, res) => {
           ] } }
         } }
       ]),
+      Order.aggregate([
+        { $match: paidOrderMatch },
+        { $group: {
+          _id: { $dateToString: { format: chartDateFormat, date: { $ifNull: ['$paidAt', '$cdate'] }, timezone: 'Asia/Ho_Chi_Minh' } },
+          orders: { $sum: 1 }
+        } }
+      ]),
+      Order.aggregate([
+        { $match: paidOrderMatch },
+        { $group: {
+          _id: {
+            date: { $dateToString: { format: chartDateFormat, date: { $ifNull: ['$paidAt', '$cdate'] }, timezone: 'Asia/Ho_Chi_Minh' } },
+            customer: { $ifNull: ['$customer', { $ifNull: ['$guestSessionId', { $toString: '$_id' }] }] }
+          }
+        } },
+        { $group: { _id: '$_id.date', customers: { $sum: 1 } } }
+      ]),
       Order.countDocuments(paidOrderMatch),
       Order.aggregate([
         { $match: paidOrderMatch },
@@ -969,6 +1019,8 @@ router.get('/reports', JwtUtil.requireRole('admin'), async (req, res) => {
 
     const revenueByDate = new Map(revenueByDay.map(item => [item._id, Number(item.revenue || 0)]));
     const costByDate = new Map(costByDay.map(item => [item._id, Number(item.cost || 0)]));
+    const ordersByDate = new Map(ordersByDay.map(item => [item._id, Number(item.orders || 0)]));
+    const customersByDate = new Map(customersByDay.map(item => [item._id, Number(item.customers || 0)]));
     const chartData = [];
     const cursor = new Date(Date.UTC(startYear, startMonth - 1, periodType === 'month' ? 1 : startDay));
     const lastDate = new Date(Date.UTC(endYear, endMonth - 1, periodType === 'month' ? 1 : endDay));
@@ -976,7 +1028,14 @@ router.get('/reports', JwtUtil.requireRole('admin'), async (req, res) => {
       const key = cursor.toISOString().slice(0, periodType === 'month' ? 7 : 10);
       const revenue = revenueByDate.get(key) || 0;
       const cost = costByDate.get(key) || 0;
-      chartData.push({ _id: key, revenue, cost, profit: revenue - cost });
+      chartData.push({
+        _id: key,
+        revenue,
+        cost,
+        profit: revenue - cost,
+        orders: ordersByDate.get(key) || 0,
+        customers: customersByDate.get(key) || 0
+      });
       if (periodType === 'month') cursor.setUTCMonth(cursor.getUTCMonth() + 1);
       else cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
@@ -994,7 +1053,7 @@ router.get('/reports', JwtUtil.requireRole('admin'), async (req, res) => {
     }));
 
     return res.json({
-      reportVersion: 5,
+      reportVersion: 6,
       period: { periodType, fromDate, toDate },
       revenue,
       cost,
@@ -1019,9 +1078,11 @@ const getTableNumber = (value) => {
 
 router.get('/tables-status', JwtUtil.requireRole('admin', 'receptionist'), async (req, res) => {
   try {
+    const now = new Date();
+    const reservationHighlightUntil = new Date(now.getTime() + (2 * 60 * 60 * 1000));
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ''))
       ? String(req.query.date)
-      : new Date().toISOString().slice(0, 10);
+      : now.toISOString().slice(0, 10);
     const tables = Array.from({ length: 12 }, (_, index) => ({
       id: index + 1,
       name: `Bàn ${String(index + 1).padStart(2, '0')}`,
@@ -1046,11 +1107,11 @@ router.get('/tables-status', JwtUtil.requireRole('admin', 'receptionist'), async
     const reservations = await Reservation.find({
       serviceDate: date,
       completed: false,
-      reservedAt: { $gte: new Date() }
+      reservedAt: { $gte: now }
     }).sort({ reservedAt: 1 });
     reservations.forEach((reservation) => {
       const table = tables.find(item => item.id === getTableNumber(reservation.tableNo));
-      if (table && table.status === 'empty') {
+      if (table && table.status === 'empty' && reservation.reservedAt <= reservationHighlightUntil) {
         table.status = 'reserved';
         table.time = reservation.reservedAt;
       }
@@ -1137,7 +1198,7 @@ router.put('/tables/:id/checkout', JwtUtil.requireRole('admin', 'receptionist'),
     return res.status(400).json({ success: false, message: 'Số bàn không hợp lệ.' });
   }
   const paymentMethod = String(req.body.paymentMethod || '').trim();
-  if (!['CASH', 'BANK_TRANSFER'].includes(paymentMethod)) {
+  if (!['CASH', 'BANK_TRANSFER', 'MOMO_QR'].includes(paymentMethod)) {
     return res.status(400).json({ success: false, message: 'Vui lòng chọn phương thức thanh toán.' });
   }
   const openOrders = await Order.find({ paymentStatus: { $ne: 'PAID' }, status: { $nin: ['CANCELED', 'CANCELLED'] } }).select('_id tableNo');

@@ -14,6 +14,7 @@ import Order from './OrderComponent';
 import Customer from './CustomerComponent';
 import Voucher from './VoucherComponent';
 import Register from './RegisterComponent'; // Đã có import đầy đủ
+import '../ModernTheme.css';
 
 function CustomerAppRedirect() {
   useEffect(() => {
@@ -32,7 +33,7 @@ class Main extends Component {
     const recognizedRoles = ['admin', 'receptionist', 'kitchen', 'customer'];
 
     return (
-      <div style={{ backgroundColor: '#F9F6F0', minHeight: '100vh', margin: 0, padding: 0 }}>
+      <div className="application-root">
         <Routes>
           {/* Đưa route /register ra ngoài để ai cũng có thể vào xem form đăng ký */}
           <Route path="/register" element={<Register />} />
@@ -45,9 +46,14 @@ class Main extends Component {
             /* Khi đã đăng nhập thành công thì hiển thị Menu và các trang quản trị tương ứng */
             <>
               <Route path="/*" element={
-                <>
-                  <Menu />
-                  <div style={{ padding: '20px' }}>
+                  <div className="app-shell">
+                    <Menu />
+                    <main className="app-main">
+                      <header className="workspace-topbar">
+                        <div><span className="workspace-eyebrow">NHÀ HÀNG VĂN LANG</span><strong>Không gian vận hành</strong></div>
+                        <span className="workspace-live"><i /> Hệ thống đang hoạt động</span>
+                      </header>
+                      <div className="workspace-content">
                     <Routes>
                       {role === 'admin' && (
                         <>
@@ -64,7 +70,8 @@ class Main extends Component {
 
                       {role === 'receptionist' && (
                         <>
-                          <Route path="/admin/reception" element={<Reception />} />
+                          <Route path="/admin/reception" element={<Reception initialTab="service" />} />
+                          <Route path="/admin/reception/customers" element={<Reception initialTab="customers" />} />
                           <Route path="*" element={<Navigate to="/admin/reception" replace />} />
                         </>
                       )}
@@ -81,8 +88,9 @@ class Main extends Component {
                         <Route path="*" element={<CustomerAppRedirect />} />
                       )}
                     </Routes>
+                      </div>
+                    </main>
                   </div>
-                </>
               } />
             </>
           )}

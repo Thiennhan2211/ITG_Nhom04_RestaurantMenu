@@ -1,11 +1,11 @@
 .customer-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
 }
 
 .customer-title {
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 20px;
   font-weight: bold;
 }
@@ -34,7 +34,7 @@
 .customer-stat-value {
   font-size: 22px;
   font-weight: bold;
-  color: #4A2E2B;
+  color: #681823;
 }
 
 /* Khu vực lọc & Tìm kiếm */
@@ -55,8 +55,8 @@
 }
 
 .customer-tab-btn {
-  background-color: #F4EBE1;
-  color: #4A2E2B;
+  background-color: #F8ECEE;
+  color: #681823;
   border: none;
   padding: 8px 18px;
   border-radius: 20px;
@@ -67,7 +67,7 @@
 }
 
 .customer-tab-btn.active {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   font-weight: bold;
 }
@@ -83,7 +83,7 @@
   min-width: 180px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #E0D5C1;
+  border: 1px solid #f8ecee;
   font-size: 14px;
   outline: none;
   background-color: #FAFAFA;
@@ -98,13 +98,13 @@
   padding: 14px 18px;
   border-radius: 12px;
   background: #fff;
-  color: #6f625a;
+  color: #5b5152;
   font-size: 13px;
   box-shadow: 0 2px 8px rgba(0,0,0,.04);
 }
 
-.list-pagination-actions { display: flex; align-items: center; gap: 12px; color: #4a2e2b; }
-.list-pagination-actions button { padding: 7px 13px; border: 1px solid #e0d5c1; border-radius: 8px; background: #faf7f3; color: #4a2e2b; font: inherit; cursor: pointer; }
+.list-pagination-actions { display: flex; align-items: center; gap: 12px; color: #681823; }
+.list-pagination-actions button { padding: 7px 13px; border: 1px solid #f8ecee; border-radius: 8px; background: #faf7f3; color: #681823; font: inherit; cursor: pointer; }
 .list-pagination-actions button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* Bảng danh sách khách hàng */
@@ -122,11 +122,11 @@
 }
 
 .customer-table th {
-  background-color: #F4EBE1;
+  background-color: #F8ECEE;
   padding: 12px 14px;
   font-size: 13px;
-  color: #4A2E2B;
-  border-bottom: 2px solid #E0D5C1;
+  color: #681823;
+  border-bottom: 2px solid #f8ecee;
 }
 
 .customer-table td {
@@ -142,7 +142,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   display: flex;
   align-items: center;
@@ -163,8 +163,8 @@
 }
 
 .badge-gold {
-  background-color: #FFF8E1;
-  color: #F57F17;
+  background-color: #f8ecee;
+  color: #a84550;
   padding: 4px 12px;
   border-radius: 12px;
   font-size: 12px;
@@ -184,7 +184,7 @@
 
 .badge-bronze {
   background-color: #EFEBE9;
-  color: #6D4C41;
+  color: #681823;
   padding: 4px 12px;
   border-radius: 12px;
   font-size: 12px;
@@ -194,7 +194,7 @@
 
 /* Nút thao tác */
 .btn-history {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 6px 18px;
@@ -207,12 +207,12 @@
 }
 
 .btn-history:hover {
-  background-color: #723A30;
+  background-color: #681823;
 }
 
 .btn-edit-cust {
-  background-color: #EFECE6;
-  color: #4A2E2B;
+  background-color: #F7EEEE;
+  color: #681823;
   border: none;
   padding: 6px 18px;
   border-radius: 16px;
@@ -223,7 +223,7 @@
 }
 
 .btn-edit-cust:hover {
-  background-color: #D9D2C7;
+  background-color: #f8ecee;
 }
 
 /* Modal xem lịch sử đơn hàng */
@@ -260,20 +260,20 @@
   box-shadow: 0 24px 70px rgba(25, 17, 12, 0.24);
 }
 
-.customer-detail-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; padding-bottom: 15px; border-bottom: 1px solid #eee5dc; }
-.customer-detail-header span { color: #a16d56; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
-.customer-detail-header h4 { margin: 5px 0 0; color: #412d25; font-size: 22px; }
-.customer-detail-header button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #f5eee8; color: #624c3f; font-size: 25px; cursor: pointer; }
+.customer-detail-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; padding-bottom: 15px; border-bottom: 1px solid #f8ecee; }
+.customer-detail-header span { color: #922536; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.customer-detail-header h4 { margin: 5px 0 0; color: #681823; font-size: 22px; }
+.customer-detail-header button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #F8F1F2; color: #5b5152; font-size: 25px; cursor: pointer; }
 
 .customer-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .customer-detail-grid > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: #faf7f3; }
-.customer-detail-grid span { color: #82756c; font-size: 12px; }
-.customer-detail-grid b { color: #3b302a; font-size: 14px; overflow-wrap: anywhere; }
+.customer-detail-grid span { color: #5b5152; font-size: 12px; }
+.customer-detail-grid b { color: #302223; font-size: 14px; overflow-wrap: anywhere; }
 .customer-detail-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .customer-detail-actions button, .customer-delete-confirm button { padding: 9px 15px; border: 0; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .btn-delete-customer, .customer-delete-confirm .confirm-delete-button { background: #a63830; color: #fff; }
-.btn-close-customer-details, .customer-delete-confirm button:first-child { background: #f0ece7; color: #4a352b; }
-.customer-delete-confirm { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding: 14px; border: 1px solid #f0c9c5; border-radius: 12px; background: #fff8f7; color: #65302b; font-size: 13px; }
+.btn-close-customer-details, .customer-delete-confirm button:first-child { background: #f8eeee; color: #681823; }
+.customer-delete-confirm { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding: 14px; border: 1px solid #efd8dc; border-radius: 12px; background: #fff8f7; color: #681823; font-size: 13px; }
 .customer-delete-confirm span { color: #795954; }
 .customer-delete-confirm > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 

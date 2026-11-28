@@ -156,7 +156,7 @@ class Customer extends Component {
           </div>
           <div className="customer-stat-card">
             <div className="customer-stat-title">Thành Viên VIP</div>
-            <div className="customer-stat-value" style={{ color: '#F57F17' }}>{vipCount}</div>
+            <div className="customer-stat-value" style={{ color: '#a84550' }}>{vipCount}</div>
           </div>
           <div className="customer-stat-card">
             <div className="customer-stat-title">Điểm Thưởng Tháng Này</div>
@@ -282,10 +282,10 @@ class Customer extends Component {
                       <td>
                         <span className={rank.class}>{rank.name}</span>
                       </td>
-                      <td style={{ fontWeight: 'bold', color: '#4A2E2B' }}>
+                      <td style={{ fontWeight: 'bold', color: '#681823' }}>
                         {(item.totalSpent || 0).toLocaleString('vi-VN')} đ
                       </td>
-                      <td style={{ fontWeight: 'bold', color: '#8C4A3E' }}>
+                      <td style={{ fontWeight: 'bold', color: '#922536' }}>
                         {points.toLocaleString()} P
                       </td>
                       <td style={{ fontSize: '13px', color: '#666' }}>
@@ -340,6 +340,8 @@ class Customer extends Component {
                 <div><span>Điểm tích lũy tháng này</span><b>{Number(selectedCustomer.points || 0).toLocaleString('vi-VN')} P</b></div>
                 <div><span>Ngày tạo tài khoản</span><b>{selectedCustomer.cdate ? new Date(selectedCustomer.cdate).toLocaleString('vi-VN') : 'Chưa có dữ liệu'}</b></div>
                 <div><span>Đơn gần nhất</span><b>{selectedCustomer.lastOrderDate ? new Date(selectedCustomer.lastOrderDate).toLocaleString('vi-VN') : 'Chưa có đơn'}</b></div>
+                {selectedCustomer.rating && <div><span>Đánh giá gần nhất</span><b className="customer-rating-value">{'★'.repeat(Number(selectedCustomer.rating))}{'☆'.repeat(5 - Number(selectedCustomer.rating))}</b></div>}
+                {selectedCustomer.review && <div className="customer-review-detail"><span>Góp ý của khách</span><b>{selectedCustomer.review}</b></div>}
               </div>
               {confirmDelete && (
                 <div className="customer-delete-confirm" role="alert">

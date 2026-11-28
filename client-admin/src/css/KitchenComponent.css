@@ -1,6 +1,6 @@
 .kitchen-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
   font-family: Arial, sans-serif;
 }
@@ -116,8 +116,8 @@
 }
 
 .time-badge.normal {
-  background: #fff3cd;
-  color: #856404;
+  background: #f8ecee;
+  color: #922536;
 }
 
 .time-badge.recent {

@@ -306,12 +306,12 @@ class Product extends Component {
 
     return (
       <div className="product-container">
-        <h3 className="product-title">QUẢN LÝ THỰC ĐƠN & MÓN ĂN</h3>
+        <h3 className="product-title">Thực đơn &amp; món ăn</h3>
         <div className="product-layout">
 
           {/* CỘT TRÁI: Form Chi tiết / Thêm mới sản phẩm */}
           <div className="product-form-card">
-            <h4 style={{ marginBottom: '20px', color: '#4A2E2B' }}>
+            <h4 style={{ marginBottom: '20px', color: '#681823' }}>
               {isEdit ? 'Chỉnh Sửa Món Ăn' : 'Thêm Món Ăn Mới'}
             </h4>
             <form>
@@ -465,7 +465,7 @@ class Product extends Component {
           {/* CỘT PHẢI: Bảng danh sách sản phẩm */}
           <div className="product-list-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '8px' }}>
-              <h4 style={{ margin: 0, color: '#4A2E2B' }}>Danh Sách Món Ăn</h4>
+              <h4 style={{ margin: 0, color: '#681823' }}>Danh Sách Món Ăn</h4>
               <span style={{ fontSize: '13px', color: '#666' }}>
                 Hiển thị {products.length === 0 ? 0 : startIndex + 1}–{Math.min(startIndex + PAGE_SIZE, products.length)} / {products.length} món (Trang {safeCurrentPage}/{totalPages})
               </span>
@@ -494,10 +494,10 @@ class Product extends Component {
                       )}
                     </td>
                     <td style={{ fontWeight: 'bold' }}>{item.name}</td>
-                    <td style={{ color: '#C85A32', fontWeight: 'bold' }}>
+                    <td style={{ color: '#A82B3A', fontWeight: 'bold' }}>
                       {item.price ? item.price.toLocaleString('vi-VN') + ' đ' : '0 đ'}
                     </td>
-                    <td style={{ color: '#6c5b53' }}>
+                    <td style={{ color: '#5b5152' }}>
                       {Number(item.costPrice || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td>{item.category ? item.category.name : 'N/A'}</td>
@@ -532,7 +532,7 @@ class Product extends Component {
                   gap: '10px'
                 }}
               >
-                <span style={{ fontSize: '13px', color: '#6c5b53' }}>
+                <span style={{ fontSize: '13px', color: '#5b5152' }}>
                   Tối đa {PAGE_SIZE} món mỗi trang
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -543,9 +543,9 @@ class Product extends Component {
                     style={{
                       padding: '6px 12px',
                       borderRadius: '6px',
-                      border: '1px solid #d4c5be',
+                      border: '1px solid #eadfe0',
                       backgroundColor: safeCurrentPage === 1 ? '#f5f2f0' : '#fff',
-                      color: '#4A2E2B',
+                      color: '#681823',
                       cursor: safeCurrentPage === 1 ? 'not-allowed' : 'pointer',
                       fontWeight: 500
                     }}
@@ -564,9 +564,9 @@ class Product extends Component {
                           minWidth: '34px',
                           padding: '6px 10px',
                           borderRadius: '6px',
-                          border: isActive ? '1px solid #4A2E2B' : '1px solid #d4c5be',
-                          backgroundColor: isActive ? '#4A2E2B' : '#fff',
-                          color: isActive ? '#fff' : '#4A2E2B',
+                          border: isActive ? '1px solid #681823' : '1px solid #eadfe0',
+                          backgroundColor: isActive ? '#681823' : '#fff',
+                          color: isActive ? '#fff' : '#681823',
                           cursor: 'pointer',
                           fontWeight: isActive ? 700 : 500
                         }}
@@ -583,9 +583,9 @@ class Product extends Component {
                     style={{
                       padding: '6px 12px',
                       borderRadius: '6px',
-                      border: '1px solid #d4c5be',
+                      border: '1px solid #eadfe0',
                       backgroundColor: safeCurrentPage === totalPages ? '#f5f2f0' : '#fff',
-                      color: '#4A2E2B',
+                      color: '#681823',
                       cursor: safeCurrentPage === totalPages ? 'not-allowed' : 'pointer',
                       fontWeight: 500
                     }}

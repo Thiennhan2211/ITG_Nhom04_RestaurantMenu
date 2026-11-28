@@ -1,11 +1,11 @@
 .category-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
 }
 
 .category-title {
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 20px;
   font-weight: bold;
 }
@@ -48,7 +48,7 @@
   width: 100%;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #E0D5C1;
+  border: 1px solid #f8ecee;
   box-sizing: border-box;
   font-size: 14px;
   outline: none;
@@ -56,7 +56,7 @@
 }
 
 .form-input:focus, .form-select:focus, .form-textarea:focus {
-  border-color: #4A2E2B;
+  border-color: #681823;
   background-color: #FFF;
 }
 
@@ -67,7 +67,7 @@
 
 .btn-submit {
   width: 100%;
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   padding: 12px;
   border: none;
@@ -79,7 +79,7 @@
 }
 
 .btn-submit:hover {
-  background-color: #38221F;
+  background-color: #681823;
 }
 
 .btn-cancel {
@@ -100,11 +100,11 @@
 }
 
 .category-table th {
-  background-color: #F4EBE1;
+  background-color: #F8ECEE;
   padding: 12px 14px;
   font-size: 13px;
-  color: #4A2E2B;
-  border-bottom: 2px solid #E0D5C1;
+  color: #681823;
+  border-bottom: 2px solid #f8ecee;
 }
 
 .category-table td {
@@ -138,7 +138,7 @@
 
 /* Action Buttons theo Prototype */
 .btn-edit {
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   border: none;
   padding: 6px 20px;
@@ -155,8 +155,8 @@
 }
 
 .btn-delete {
-  background-color: #EFECE6;
-  color: #4A2E2B;
+  background-color: #F7EEEE;
+  color: #681823;
   border: none;
   padding: 6px 20px;
   border-radius: 16px;
@@ -167,7 +167,7 @@
 }
 
 .btn-delete:hover {
-  background-color: #D9D2C7;
+  background-color: #f8ecee;
 }
 
 .modal-backdrop {
@@ -207,7 +207,7 @@
 .modal-title {
   font-size: 18px;
   font-weight: bold;
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 10px;
 }
 
@@ -225,7 +225,7 @@
 }
 
 .modal-btn-confirm {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 8px 22px;
@@ -236,12 +236,12 @@
 }
 
 .modal-btn-confirm:hover {
-  background-color: #723A30;
+  background-color: #681823;
 }
 
 .modal-btn-cancel {
-  background-color: #EFECE6;
-  color: #4A2E2B;
+  background-color: #F7EEEE;
+  color: #681823;
   border: none;
   padding: 8px 22px;
   border-radius: 20px;
@@ -251,7 +251,7 @@
 }
 
 .modal-btn-cancel:hover {
-  background-color: #D9D2C7;
+  background-color: #f8ecee;
 }
 
 @keyframes topLeftBounceIn {
@@ -275,7 +275,7 @@
   position: fixed;
   top: 25px;
   left: 25px;
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   padding: 14px 24px;
   border-radius: 10px;

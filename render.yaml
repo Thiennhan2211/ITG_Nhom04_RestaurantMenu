@@ -25,3 +25,7 @@ services:
         sync: false
       - key: CLOUDINARY_UPLOAD_FOLDER
         value: QR-menu/products
+      - key: MOMO_STATIC_QR_URL
+        sync: false
+      - key: MOMO_MERCHANT_NAME
+        value: Nhà hàng Văn Lang

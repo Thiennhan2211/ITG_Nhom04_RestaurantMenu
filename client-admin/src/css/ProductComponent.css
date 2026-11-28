@@ -1,11 +1,11 @@
 .product-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
 }
 
 .product-title {
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 20px;
   font-weight: bold;
 }
@@ -50,7 +50,7 @@
   width: 100%;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #E0D5C1;
+  border: 1px solid #f8ecee;
   box-sizing: border-box;
   font-size: 14px;
   outline: none;
@@ -58,7 +58,7 @@
 }
 
 .form-input:focus, .form-select:focus {
-  border-color: #4A2E2B;
+  border-color: #681823;
   background-color: #FFF;
 }
 
@@ -74,7 +74,7 @@
   padding: 9px 12px;
   border: 0;
   border-radius: 8px;
-  background: #8c4a3e;
+  background: #922536;
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -82,10 +82,10 @@
 }
 
 .topping-config-list { display: grid; gap: 7px; margin-top: 10px; }
-.topping-config-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #eee2d6; border-radius: 8px; color: #4a352e; font-size: 13px; }
-.topping-config-item button { padding: 5px 9px; background: #f3e8e4; color: #8c4a3e; font-size: 12px; }
-.topping-config-hint, .drink-config-hint { color: #786a60; font-size: 12px; }
-.drink-config-hint { margin: -4px 0 16px; padding: 10px 12px; border-radius: 8px; background: #f8f3ed; }
+.topping-config-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #f8ecee; border-radius: 8px; color: #681823; font-size: 13px; }
+.topping-config-item button { padding: 5px 9px; background: #f8ecee; color: #922536; font-size: 12px; }
+.topping-config-hint, .drink-config-hint { color: #5b5152; font-size: 12px; }
+.drink-config-hint { margin: -4px 0 16px; padding: 10px 12px; border-radius: 8px; background: #FBF4F3; }
 
 @media (max-width: 480px) {
   .topping-config-inputs { grid-template-columns: 1fr 1fr; }
@@ -94,7 +94,7 @@
 
 /* Khung chọn ảnh tùy chỉnh gọn gàng, không còn nút Choose File xấu xí */
 .image-upload-box {
-  border: 2px dashed #D9D2C7;
+  border: 2px dashed #f8ecee;
   padding: 15px;
   text-align: center;
   border-radius: 10px;
@@ -108,8 +108,8 @@
 }
 
 .image-upload-box:hover {
-  border-color: #4A2E2B;
-  background-color: #F4EBE1;
+  border-color: #681823;
+  background-color: #F8ECEE;
 }
 
 .upload-placeholder {
@@ -133,7 +133,7 @@
 
 .btn-submit {
   width: 100%;
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   padding: 12px;
   border: none;
@@ -145,7 +145,7 @@
 }
 
 .btn-submit:hover {
-  background-color: #38221F;
+  background-color: #681823;
 }
 
 .btn-cancel {
@@ -166,11 +166,11 @@
 }
 
 .product-table th {
-  background-color: #F4EBE1;
+  background-color: #F8ECEE;
   padding: 12px 14px;
   font-size: 13px;
-  color: #4A2E2B;
-  border-bottom: 2px solid #E0D5C1;
+  color: #681823;
+  border-bottom: 2px solid #f8ecee;
 }
 
 .product-table td {
@@ -209,7 +209,7 @@
 
 /* Action Buttons */
 .btn-edit {
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   border: none;
   padding: 6px 16px;
@@ -221,8 +221,8 @@
 }
 
 .btn-delete {
-  background-color: #EFECE6;
-  color: #4A2E2B;
+  background-color: #F7EEEE;
+  color: #681823;
   border: none;
   padding: 6px 16px;
   border-radius: 16px;
@@ -232,7 +232,7 @@
 }
 
 .btn-delete:hover {
-  background-color: #D9D2C7;
+  background-color: #f8ecee;
 }
 
 
@@ -273,7 +273,7 @@
 .modal-title {
   font-size: 18px;
   font-weight: bold;
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 10px;
 }
 
@@ -291,7 +291,7 @@
 }
 
 .modal-btn-confirm {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 8px 22px;
@@ -302,12 +302,12 @@
 }
 
 .modal-btn-confirm:hover {
-  background-color: #723A30;
+  background-color: #681823;
 }
 
 .modal-btn-cancel {
-  background-color: #EFECE6;
-  color: #4A2E2B;
+  background-color: #F7EEEE;
+  color: #681823;
   border: none;
   padding: 8px 22px;
   border-radius: 20px;
@@ -317,7 +317,7 @@
 }
 
 .modal-btn-cancel:hover {
-  background-color: #D9D2C7;
+  background-color: #f8ecee;
 }
 
 @keyframes topLeftBounceIn {
@@ -341,7 +341,7 @@
   position: fixed;
   top: 25px;
   left: 25px;
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   padding: 14px 24px;
   border-radius: 10px;

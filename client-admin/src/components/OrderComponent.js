@@ -2,7 +2,6 @@ import React, { Component } from 'react';
 import axios from 'axios';
 import MyContext from '../contexts/MyContext';
 import '../css/OrderComponent.css';
-import ToastNotificationComponent from './ToastNotificationComponent';
 
 const getVietnamDateKey = (value) => {
   const date = new Date(value);
@@ -31,8 +30,7 @@ class Order extends Component {
       searchTerm: '',
       orderTypeFilter: 'ALL',
       paymentMethodFilter: 'ALL',
-      selectedOrder: null,
-      toast: null
+      selectedOrder: null
     };
   }
 
@@ -43,7 +41,6 @@ class Order extends Component {
 
   componentWillUnmount() {
     clearInterval(this.refreshTimer);
-    clearTimeout(this.toastTimer);
   }
 
   apiGetOrders = () => {
@@ -87,36 +84,16 @@ class Order extends Component {
 
   goToPage = (page) => this.setState({ page }, this.apiGetOrders);
 
-  // Cập nhật trạng thái đơn hàng (Ví dụ: Chờ xác nhận -> Đang chế biến -> Hoàn thành)
-  showToast = (message, type = 'success') => {
-    clearTimeout(this.toastTimer);
-    this.setState({ toast: { message, type } });
-    this.toastTimer = setTimeout(() => this.setState({ toast: null }), 3500);
-  };
-
-  updateOrderStatus = async (id, newStatus) => {
-    const config = { headers: { 'x-access-token': this.context.token } };
-    try {
-      const response = await axios.put(`/api/admin/orders/status/${id}`, { status: newStatus }, config);
-      if (response.data) {
-        this.showToast('Đã cập nhật trạng thái đơn hàng.');
-        this.apiGetOrders();
-      }
-    } catch (error) {
-      this.showToast(error.response?.data?.message || 'Không thể cập nhật trạng thái đơn hàng.', 'error');
-    }
-  };
-
   openOrderDetails = (order) => this.setState({ selectedOrder: order });
 
   closeOrderDetails = () => this.setState({ selectedOrder: null });
 
   render() {
-    const { orders, filterStatus, searchTerm, orderTypeFilter, paymentMethodFilter, selectedOrder, toast, page, year, pagination } = this.state;
+    const { orders, filterStatus, searchTerm, orderTypeFilter, paymentMethodFilter, selectedOrder, page, year, pagination } = this.state;
     const selectedCustomerName = selectedOrder?.customerName || selectedOrder?.customer?.name || selectedOrder?.customer?.username || 'Khách tại bàn';
     const selectedCustomerPhone = selectedOrder?.customerPhone || selectedOrder?.customer?.phone || 'Chưa cập nhật';
     const statusLabels = {
-      PENDING: 'Chờ xác nhận',
+      PENDING: 'Chờ bếp nhận',
       COOKING: 'Đang chế biến',
       APPROVED: 'Đang chế biến',
       COMPLETED: 'Hoàn thành',
@@ -135,21 +112,21 @@ class Order extends Component {
 
     return (
       <div className="order-container">
-        <h3 className="order-title">QUẢN LÝ ĐƠN HÀNG</h3>
+        <h3 className="order-title">Theo dõi đơn hàng</h3>
 
         {/* 1. Thẻ thống kê tổng quan */}
         <div className="order-stats-grid">
           <div className="order-stat-card">
-            <div className="order-stat-title">Chờ xác nhận</div>
-            <div className="order-stat-value" style={{ color: '#F57F17' }}>{countPending} Đơn</div>
+            <div className="order-stat-title">Chờ bếp nhận</div>
+            <div className="order-stat-value">{countPending} Đơn</div>
           </div>
           <div className="order-stat-card">
             <div className="order-stat-title">Đang chế biến</div>
-            <div className="order-stat-value" style={{ color: '#1976D2' }}>{countCooking} Đơn</div>
+            <div className="order-stat-value">{countCooking} Đơn</div>
           </div>
           <div className="order-stat-card">
             <div className="order-stat-title">Hoàn thành hôm nay</div>
-            <div className="order-stat-value" style={{ color: '#2E7D32' }}>{countCompletedToday} Đơn</div>
+            <div className="order-stat-value">{countCompletedToday} Đơn</div>
           </div>
           <div className="order-stat-card">
             <div className="order-stat-title">Đơn đã hủy</div>
@@ -170,7 +147,7 @@ class Order extends Component {
               className={`order-tab-btn ${filterStatus === 'PENDING' ? 'active' : ''}`}
               onClick={() => this.updateFilters({ filterStatus: 'PENDING' })}
             >
-              Chờ xác nhận ({countPending})
+              Chờ bếp nhận ({countPending})
             </button>
             <button 
               className={`order-tab-btn ${filterStatus === 'COOKING' ? 'active' : ''}`}
@@ -208,6 +185,7 @@ class Order extends Component {
             <select className="order-filter-select" value={paymentMethodFilter} onChange={(e) => this.updateFilters({ paymentMethodFilter: e.target.value })}>
               <option value="ALL">Tất cả PTTT</option>
               <option value="CASH">Tiền mặt</option>
+              <option value="MOMO_QR">MoMo QR</option>
               <option value="BANK_TRANSFER">Chuyển khoản</option>
             </select>
             <select className="order-filter-select" value={year} onChange={(e) => this.updateFilters({ year: e.target.value })}>
@@ -228,7 +206,7 @@ class Order extends Component {
                 <th>Tổng Tiền</th>
                 <th>Thời Gian</th>
                 <th>Trạng Thái</th>
-                <th>Thao Tác</th>
+                <th>Chi Tiết</th>
               </tr>
             </thead>
             <tbody>
@@ -257,7 +235,7 @@ class Order extends Component {
                         </div>
                       ))}
                     </td>
-                    <td style={{ color: '#8C4A3E', fontWeight: 'bold' }}>
+                    <td style={{ color: '#922536', fontWeight: 'bold' }}>
                       {(item.total || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td style={{ fontSize: '13px', color: '#666' }}>
@@ -270,28 +248,12 @@ class Order extends Component {
                         item.status === 'COOKING' || item.status === 'APPROVED' ? 'badge-cooking' :
                         item.status === 'COMPLETED' ? 'badge-completed' : 'badge-cancelled'
                       }>
-                        {item.status === 'PENDING' ? 'Chờ xác nhận' :
+                        {item.status === 'PENDING' ? 'Chờ bếp nhận' :
                          item.status === 'COOKING' || item.status === 'APPROVED' ? 'Đang chế biến' :
                          item.status === 'COMPLETED' ? 'Hoàn thành' : 'Đã hủy'}
                       </span>
                     </td>
                     <td>
-                      {item.status === 'PENDING' && (
-                        <button 
-                          className="btn-action-primary" 
-                          onClick={() => this.updateOrderStatus(item._id, 'COOKING')}
-                        >
-                          Nhận đơn
-                        </button>
-                      )}
-                      {(item.status === 'COOKING' || item.status === 'APPROVED') && (
-                        <button 
-                          className="btn-action-primary" 
-                          onClick={() => this.updateOrderStatus(item._id, 'COMPLETED')}
-                        >
-                          Trả món
-                        </button>
-                      )}
                       <button className="btn-action-secondary" onClick={() => this.openOrderDetails(item)}>
                         Chi tiết
                       </button>
@@ -333,7 +295,7 @@ class Order extends Component {
                 <div><span>Giờ đặt</span><b>{selectedOrder.cdate ? new Date(selectedOrder.cdate).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}</b></div>
                 <div><span>Trạng thái</span><b>{statusLabels[selectedOrder.status] || '—'}</b></div>
                 <div><span>Thanh toán</span><b>{selectedOrder.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}</b></div>
-                <div><span>Phương thức</span><b>{selectedOrder.paymentMethod === 'CASH' ? 'Tiền mặt' : selectedOrder.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : '—'}</b></div>
+                <div><span>Phương thức</span><b>{selectedOrder.paymentMethod === 'CASH' ? 'Tiền mặt' : selectedOrder.paymentMethod === 'MOMO_QR' ? 'MoMo QR' : selectedOrder.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : '—'}</b></div>
                 <div><span>Thanh toán lúc</span><b>{selectedOrder.paidAt ? new Date(selectedOrder.paidAt).toLocaleString('vi-VN') : 'Chưa thanh toán'}</b></div>
               </div>
               <div className="order-detail-items">
@@ -360,12 +322,6 @@ class Order extends Component {
             </section>
           </div>
         )}
-        <ToastNotificationComponent
-          message={toast?.message}
-          type={toast?.type}
-          onDismiss={() => this.setState({ toast: null })}
-        />
-
       </div>
     );
   }

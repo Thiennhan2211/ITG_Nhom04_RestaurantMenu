@@ -77,6 +77,8 @@ const CustomerSchema = new mongoose.Schema({
   name: String,
   phone: String,
   email: String,
+  rating: { type: Number, min: 1, max: 5 },
+  review: { type: String, default: '' },
   totalSpent: { type: Number, default: 0, min: 0 },
   points: { type: Number, default: 0, min: 0 },
   cdate: Date,

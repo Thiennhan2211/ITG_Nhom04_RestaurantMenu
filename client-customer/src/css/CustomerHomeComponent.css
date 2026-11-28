@@ -1,5 +1,5 @@
 .customer-home-container {
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
   font-family: Arial, sans-serif;
   display: flex;
@@ -11,7 +11,7 @@
 
 /* Header mượt mở rộng theo màn hình */
 .customer-header {
-  background-color: #4A3525;
+  background-color: #681823;
   color: white;
   width: 100%;
   display: flex;
@@ -48,7 +48,7 @@
 }
 
 .greeting-text {
-  color: #f3ece4;
+  color: #f7f3f1;
 }
 
 .btn-logout-inline {
@@ -92,19 +92,19 @@
 }
 
 .action-btn {
-  background: #EAE3D9;
+  background: #F9E9EB;
   border: none;
   padding: 10px 16px;
   border-radius: 15px;
   font-size: 13px;
   font-weight: bold;
-  color: #4A3525;
+  color: #681823;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .action-btn:hover {
-  background: #ded5c7;
+  background: #F9E9EB;
 }
 
 /* Body linh hoạt */
@@ -124,7 +124,7 @@
 
 .cat-pill {
   background: #FFF;
-  border: 1px solid #E0DCD5;
+  border: 1px solid #f8ecee;
   padding: 8px 20px;
   border-radius: 20px;
   font-size: 14px;
@@ -134,9 +134,9 @@
 }
 
 .cat-pill.active {
-  background: #EAE3D9;
-  border-color: #4A3525;
-  color: #4A3525;
+  background: #F9E9EB;
+  border-color: #681823;
+  color: #681823;
   font-weight: bold;
 }
 
@@ -165,7 +165,7 @@
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-  border: 1px solid #f0eae1;
+  border: 1px solid #f7f3f1;
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s;
 }
@@ -199,11 +199,11 @@
   margin: 0;
   font-size: 14px;
   font-weight: bold;
-  color: #4A3525;
+  color: #681823;
 }
 
 .btn-add-item {
-  background: #4A3525;
+  background: #681823;
   color: white;
   border: none;
   width: 36px;
@@ -275,11 +275,11 @@
 }
 
 .customer-notification > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.customer-notification > button { flex: 0 0 auto; border: 0; background: transparent; color: #796e66; font-size: 22px; cursor: pointer; }
-.customer-notification-error { border-color: #f1d1ce; background: #fffafa; color: #6c2d28; }
+.customer-notification > button { flex: 0 0 auto; border: 0; background: transparent; color: #5b5152; font-size: 22px; cursor: pointer; }
+.customer-notification-error { border-color: #f1d1ce; background: #fffafa; color: #681823; }
 .customer-notification-error .customer-notification-icon { background: #fde9e7; color: #b42318; }
-.customer-notification-warning { border-color: #f2dfbb; background: #fffdf7; color: #60451b; }
-.customer-notification-warning .customer-notification-icon { background: #fff1d6; color: #a46b08; }
+.customer-notification-warning { border-color: #f8ecee; background: #fffdf7; color: #922536; }
+.customer-notification-warning .customer-notification-icon { background: #f8ecee; color: #922536; }
 
 @keyframes customer-notification-in {
   from { opacity: 0; transform: translateY(8px); }

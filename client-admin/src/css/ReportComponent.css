@@ -1,11 +1,11 @@
 .report-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
 }
 
 .report-title {
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 20px;
   font-weight: bold;
 }
@@ -31,7 +31,7 @@
 }
 
 .filter-btn {
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   border: none;
   padding: 8px 20px;
@@ -124,7 +124,7 @@
 .product-placeholder {
   width: 50px;
   height: 50px;
-  background-color: #C85A32;
+  background-color: #A82B3A;
   color: #FFF;
   border-radius: 6px;
   display: flex;
@@ -154,7 +154,7 @@
   position: fixed;
   bottom: 25px;
   right: 25px;
-  background-color: #4A2E2B;
+  background-color: #681823;
   color: #FFF;
   padding: 14px 24px;
   border-radius: 10px;
@@ -189,15 +189,15 @@
   display: flex;
   gap: 18px;
   margin: 4px 0 8px;
-  color: #6d625c;
+  color: #5b5152;
   font-size: 12px;
 }
 
 .report-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .report-chart-legend i { display: inline-block; width: 18px; height: 3px; border-radius: 3px; }
-.legend-revenue { background: #C85A32; }
-.legend-cost { background: #D79A43; }
-.legend-profit { background: #2E7D32; }
+.legend-revenue { background: #922536; }
+.legend-cost { background: #922536; }
+.legend-profit { background: #5b5152; }
 
 .report-chart-scroll {
   width: 100%;

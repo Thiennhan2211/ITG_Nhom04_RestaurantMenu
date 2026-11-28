@@ -1,7 +1,7 @@
 .kitchen-menu-page {
   min-height: calc(100vh - 160px);
   padding: 24px;
-  background: #f9f6f0;
+  background: #F7F3F1;
 }
 
 .kitchen-menu-heading {
@@ -14,7 +14,7 @@
 
 .kitchen-menu-heading h2 {
   margin: 0 0 6px;
-  color: #4a2e2b;
+  color: #681823;
 }
 
 .kitchen-menu-heading p {
@@ -27,7 +27,7 @@
   border-radius: 8px;
   padding: 10px 16px;
   color: white;
-  background: #8c4a3e;
+  background: #922536;
   cursor: pointer;
 }
 
@@ -66,7 +66,7 @@
   display: grid;
   place-items: center;
   color: #76685f;
-  background: #f0eae1;
+  background: #f7f3f1;
   font-size: 12px;
 }
 
@@ -77,12 +77,12 @@
 
 .kitchen-menu-info h3 {
   margin: 0 0 5px;
-  color: #332725;
+  color: #681823;
   font-size: 16px;
 }
 
 .kitchen-menu-info span {
-  color: #766e68;
+  color: #5b5152;
   font-size: 13px;
 }
 
@@ -102,7 +102,7 @@
   min-width: 120px;
   border: 0;
   padding: 4px 0;
-  color: #514842;
+  color: #5b5152;
   background: transparent;
   font-weight: 600;
   cursor: pointer;
@@ -134,7 +134,7 @@
 
 .availability-toggle.is-on .availability-toggle-knob { background: #2e7d32; }
 .availability-toggle.is-on .availability-toggle-knob::after { transform: translateX(18px); }
-.kitchen-menu-empty { color: #776d67; }
+.kitchen-menu-empty { color: #5b5152; }
 
 @media (max-width: 600px) {
   .kitchen-menu-page { padding: 16px; }

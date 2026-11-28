@@ -5,6 +5,92 @@ import '../css/ReportComponent.css';
 
 const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const monthKey = (date) => dateKey(date).slice(0, 7);
+const escapeXml = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
+const excelColumn = (index) => {
+  let label = '';
+  let value = index + 1;
+  while (value) {
+    const remainder = (value - 1) % 26;
+    label = String.fromCharCode(65 + remainder) + label;
+    value = Math.floor((value - 1) / 26);
+  }
+  return label;
+};
+
+const createExcelWorkbook = (rows) => {
+  const cellXml = (value, column, row) => {
+    const address = `${excelColumn(column)}${row + 1}`;
+    const isMoney = typeof value === 'number' && (row === 4 || row === 7 || row === 8 || (row >= 12 && column >= 1 && column <= 3));
+    const style = row === 0 ? 1 : row === 3 || row === 11 ? 2 : isMoney ? 3 : 0;
+    const styleAttribute = style ? ` s="${style}"` : '';
+    if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${address}"${styleAttribute}><v>${value}</v></c>`;
+    return `<c r="${address}"${styleAttribute} t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
+  };
+  const worksheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="38" customWidth="1"/><col min="2" max="4" width="22" customWidth="1"/><col min="5" max="6" width="14" customWidth="1"/></cols><sheetData>${rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => cellXml(value, columnIndex, rowIndex)).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const files = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Báo cáo" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0 &quot;₫&quot;"/></numFmts><fonts count="3"><font><name val="Aptos"/><sz val="11"/></font><font><name val="Aptos Display"/><b/><sz val="16"/><color rgb="FF48181C"/></font><font><name val="Aptos"/><b/><color rgb="FFFFFFFF"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF66232A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ['xl/worksheets/sheet1.xml', worksheet]
+  ];
+  const encoder = new TextEncoder();
+  const crc32 = (bytes) => {
+    let crc = 0xffffffff;
+    bytes.forEach(byte => {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    });
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+  const localParts = [];
+  const centralParts = [];
+  let localOffset = 0;
+  files.forEach(([path, content]) => {
+    const name = encoder.encode(path);
+    const data = encoder.encode(content);
+    const checksum = crc32(data);
+    const localHeader = new Uint8Array(30 + name.length);
+    const localView = new DataView(localHeader.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint32(14, checksum, true);
+    localView.setUint32(18, data.length, true);
+    localView.setUint32(22, data.length, true);
+    localView.setUint16(26, name.length, true);
+    localHeader.set(name, 30);
+    localParts.push(localHeader, data);
+
+    const centralHeader = new Uint8Array(46 + name.length);
+    const centralView = new DataView(centralHeader.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint32(16, checksum, true);
+    centralView.setUint32(20, data.length, true);
+    centralView.setUint32(24, data.length, true);
+    centralView.setUint16(28, name.length, true);
+    centralView.setUint32(42, localOffset, true);
+    centralHeader.set(name, 46);
+    centralParts.push(centralHeader);
+    localOffset += localHeader.length + data.length;
+  });
+  const centralOffset = localOffset;
+  const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  const endRecord = new Uint8Array(22);
+  const endView = new DataView(endRecord.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, files.length, true);
+  endView.setUint16(10, files.length, true);
+  endView.setUint32(12, centralSize, true);
+  endView.setUint32(16, centralOffset, true);
+  const parts = [...localParts, ...centralParts, endRecord];
+  const zip = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  parts.forEach(part => { zip.set(part, offset); offset += part.length; });
+  return new Blob([zip], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+};
 
 class ReportComponent extends Component {
   static contextType = MyContext;
@@ -20,6 +106,7 @@ class ReportComponent extends Component {
       toMonth: monthKey(new Date()),
       stats: { revenue: 0, cost: 0, profit: 0, orders: 0, customers: 0, products: 0 },
       chartData: [],
+      loadedPeriod: null,
       tableRequests: [],
       topProducts: [],
       showToast: false,
@@ -51,11 +138,12 @@ class ReportComponent extends Component {
     try {
       const res = await axios.get('/api/admin/reports', config);
       if (res.data) {
-        if (res.data.reportVersion !== 5 || res.data.period?.periodType !== periodType ||
+        if (res.data.reportVersion !== 6 || res.data.period?.periodType !== periodType ||
             res.data.period?.fromDate !== fromDate || res.data.period?.toDate !== toDate) {
           this.setState({
             stats: { revenue: 0, cost: 0, profit: 0, orders: 0, customers: 0, products: 0 },
             chartData: [],
+            loadedPeriod: null,
             tableRequests: [],
             topProducts: [],
             error: 'API báo cáo đang chạy phiên bản cũ hoặc chưa nhận khoảng ngày. Hãy khởi động lại backend hoặc triển khai lại Render.'
@@ -75,6 +163,7 @@ class ReportComponent extends Component {
             products: Number(res.data.products || 0)
           },
           chartData,
+          loadedPeriod: { periodType, fromDate, toDate },
           tableRequests: Array.isArray(res.data.tableRequests) ? res.data.tableRequests : [],
           topProducts: Array.isArray(res.data.topProducts) ? res.data.topProducts : []
         });
@@ -84,6 +173,7 @@ class ReportComponent extends Component {
       this.setState({
         stats: { revenue: 0, cost: 0, profit: 0, orders: 0, customers: 0, products: 0 },
         chartData: [],
+        loadedPeriod: null,
         tableRequests: [],
         topProducts: [],
         error: error.response?.data?.message || 'Không thể tải báo cáo. Vui lòng thử lại.'
@@ -105,8 +195,48 @@ class ReportComponent extends Component {
     }
   };
 
+  exportExcel = () => {
+    const { loadedPeriod, chartData, stats } = this.state;
+    if (!loadedPeriod) return;
+    const { periodType, fromDate, toDate } = loadedPeriod;
+    const from = fromDate;
+    const to = toDate;
+    const periodLabel = from === to ? from : `${from} đến ${to}`;
+    const rows = [
+      ['NHÀ HÀNG VĂN LANG', 'BÁO CÁO DOANH THU'],
+      ['Thời gian', periodLabel],
+      [],
+      ['Chỉ tiêu', 'Giá trị'],
+      ['Doanh thu (VND)', Number(stats.revenue || 0)],
+      ['Số đơn đã thanh toán', Number(stats.orders || 0)],
+      ['Số khách', Number(stats.customers || 0)],
+      ['Giá vốn (VND)', Number(stats.cost || 0)],
+      ['Lợi nhuận (VND)', Number(stats.profit || 0)],
+      ['Sản phẩm trong thực đơn', Number(stats.products || 0)],
+      [],
+      [periodType === 'month' ? 'Tháng' : 'Ngày', 'Doanh thu (VND)', 'Giá vốn (VND)', 'Lợi nhuận (VND)', 'Số đơn', 'Số khách'],
+      ...chartData.map(item => [
+        item._id,
+        Number(item.revenue || 0),
+        Number(item.cost || 0),
+        Number(item.profit ?? (Number(item.revenue || 0) - Number(item.cost || 0))),
+        Number(item.orders || 0),
+        Number(item.customers || 0)
+      ])
+    ];
+    const file = createExcelWorkbook(rows);
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `Bao-cao-Van-Lang-${periodType === 'month' ? 'thang' : 'ngay'}-${from}${from === to ? '' : `-${to}`}.xlsx`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   render() {
-    const { periodType, fromDate, toDate, fromMonth, toMonth, stats, chartData, tableRequests, topProducts, showToast, toastMsg, error, isLoading } = this.state;
+    const { periodType, fromDate, toDate, fromMonth, toMonth, stats, chartData, tableRequests, topProducts, showToast, toastMsg, error, isLoading, loadedPeriod } = this.state;
     const safeChartData = chartData.length ? chartData : [{ _id: 'Chưa có dữ liệu', revenue: 0, cost: 0 }];
     const chartWidth = Math.max(500, safeChartData.length * 76);
     const maxValue = Math.max(...safeChartData.flatMap((item) => [
@@ -126,7 +256,7 @@ class ReportComponent extends Component {
 
     return (
       <div className="report-container">
-        <h3 className="report-title">QUẢN LÝ CỬA HÀNG</h3>
+        <h3 className="report-title">Báo cáo kinh doanh</h3>
 
         <form className="filter-bar" onSubmit={this.btnFilterClick}>
           <label htmlFor="report-period-type"><b>Xem theo:</b></label>
@@ -184,33 +314,36 @@ class ReportComponent extends Component {
           <button className="filter-btn" type="submit" disabled={isLoading}>
             {isLoading ? 'Đang lọc...' : 'Lọc dữ liệu'}
           </button>
+          <button className="export-report-btn" type="button" onClick={this.exportExcel} disabled={isLoading || !loadedPeriod}>
+            ↓ Xuất Excel
+          </button>
         </form>
         {error && <div className="report-filter-error" role="alert">{error}</div>}
 
         <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-title">Doanh thu</div>
-            <div className="stat-value" style={{ color: '#2E7D32' }}>{formatMoney(stats.revenue)}</div>
+            <div className="stat-value">{formatMoney(stats.revenue)}</div>
           </div>
           <div className="stat-card">
             <div className="stat-title">Giá vốn</div>
-            <div className="stat-value" style={{ color: '#D07825' }}>{formatMoney(stats.cost)}</div>
+            <div className="stat-value">{formatMoney(stats.cost)}</div>
           </div>
           <div className="stat-card">
             <div className="stat-title">Lãi / lỗ sau giá vốn</div>
-            <div className="stat-value" style={{ color: stats.profit >= 0 ? '#1E88E5' : '#C62828' }}>{formatMoney(stats.profit)}</div>
+            <div className="stat-value">{formatMoney(stats.profit)}</div>
           </div>
           <div className="stat-card">
             <div className="stat-title">Số đơn đã thanh toán</div>
-            <div className="stat-value" style={{ color: '#1E88E5' }}>{stats.orders} đơn</div>
+            <div className="stat-value">{stats.orders} đơn</div>
           </div>
           <div className="stat-card">
             <div className="stat-title">Số khách hàng</div>
-            <div className="stat-value" style={{ color: '#C85A32' }}>{stats.customers} khách</div>
+            <div className="stat-value">{stats.customers} khách</div>
           </div>
           <div className="stat-card">
             <div className="stat-title">Sản phẩm trong thực đơn</div>
-            <div className="stat-value" style={{ color: '#6A1B9A' }}>{stats.products} món</div>
+            <div className="stat-value">{stats.products} món</div>
           </div>
         </div>
 
@@ -224,10 +357,10 @@ class ReportComponent extends Component {
             </div>
             <div className="report-chart-scroll">
               <svg viewBox={`0 0 ${chartWidth} 190`} style={{ width: `${chartWidth}px`, height: '190px' }} role="img" aria-label="Biểu đồ doanh thu, giá vốn và lợi nhuận theo ngày">
-                <line x1="0" y1="90" x2={chartWidth} y2="90" stroke="#e9e2da" strokeDasharray="4 5" />
-                <polyline fill="none" stroke="#C85A32" strokeWidth="3" points={revenuePoints} />
-                <polyline fill="none" stroke="#D79A43" strokeWidth="3" points={costPoints} />
-                <polyline fill="none" stroke="#2E7D32" strokeWidth="3" points={profitPoints} />
+                <line x1="0" y1="90" x2={chartWidth} y2="90" stroke="#f8ecee" strokeDasharray="4 5" />
+                <polyline fill="none" stroke="#922536" strokeWidth="3" points={revenuePoints} />
+                <polyline fill="none" stroke="#922536" strokeWidth="3" points={costPoints} />
+                <polyline fill="none" stroke="#5b5152" strokeWidth="3" points={profitPoints} />
                 {safeChartData.map((item, index) => {
                   const x = 38 + (safeChartData.length === 1 ? (chartWidth - 76) / 2 : (index / (safeChartData.length - 1)) * (chartWidth - 76));
                   const revenueY = 90 - (Number(item.revenue || 0) / maxValue) * 70;
@@ -235,9 +368,9 @@ class ReportComponent extends Component {
                   const profitY = 90 - (Number(item.profit ?? (Number(item.revenue || 0) - Number(item.cost || 0))) / maxValue) * 70;
                   return (
                     <g key={item._id || index}>
-                      <circle cx={x} cy={revenueY} r="4" fill="#C85A32" />
-                      <circle cx={x} cy={costY} r="4" fill="#D79A43" />
-                      <circle cx={x} cy={profitY} r="4" fill="#2E7D32" />
+                      <circle cx={x} cy={revenueY} r="4" fill="#922536" />
+                      <circle cx={x} cy={costY} r="4" fill="#922536" />
+                      <circle cx={x} cy={profitY} r="4" fill="#5b5152" />
                       <text x={x} y="183" fontSize="11" textAnchor="middle" fill="#666">{item._id}</text>
                     </g>
                   );
@@ -247,16 +380,16 @@ class ReportComponent extends Component {
           </div>
 
           <div className="notification-box">
-            <h4 style={{ marginBottom: '15px', color: '#4A2E2B' }}>Đơn hàng đang cần duyệt</h4>
+            <h4 style={{ marginBottom: '15px', color: '#681823' }}>Đơn đang chờ bếp nhận</h4>
             <div style={{ fontSize: '13px', lineHeight: '1.6' }}>
               {!tableRequests.length ? (
-                <div style={{ color: '#888', fontStyle: 'italic' }}>Không có đơn hàng chờ duyệt trong khoảng thời gian đã chọn.</div>
+                <div style={{ color: '#888', fontStyle: 'italic' }}>Không có đơn đang chờ bếp trong khoảng thời gian đã chọn.</div>
               ) : (
                 tableRequests.map((req) => (
-                  <div key={req._id} style={{ padding: '10px', backgroundColor: '#FFF8E1', borderRadius: '6px', marginBottom: '8px' }}>
+                  <div key={req._id} className="pending-report-order">
                     <div><b>Bàn: {req.tableNo || 'N/A'}</b> - {req.customerName || 'Khách'}</div>
-                    <div style={{ color: '#C85A32', fontWeight: 'bold' }}>{formatMoney(req.total)}</div>
-                    <div style={{ fontSize: '11px', color: '#666' }}>{new Date(req.cdate).toLocaleDateString('vi-VN')}</div>
+                    <div className="pending-report-total">{formatMoney(req.total)}</div>
+                    <div className="pending-report-date">{new Date(req.cdate).toLocaleDateString('vi-VN')}</div>
                   </div>
                 ))
               )}
@@ -275,7 +408,7 @@ class ReportComponent extends Component {
                   {item.image ? <img src={item.image} alt={item.name} className="product-img" /> : <div className="product-placeholder">#{index + 1}</div>}
                   <div>
                     <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{item.name}</div>
-                    <div style={{ color: '#C85A32', fontSize: '13px', fontWeight: 'bold' }}>
+                    <div style={{ color: '#A82B3A', fontSize: '13px', fontWeight: 'bold' }}>
                       {Number(item.totalSold || 0)} đã bán · {formatMoney(item.price)}
                     </div>
                   </div>

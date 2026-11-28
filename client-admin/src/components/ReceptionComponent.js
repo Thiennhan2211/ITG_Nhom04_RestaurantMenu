@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
 import axios from 'axios';
+import { NavLink } from 'react-router-dom';
 import { getTableEntryUrl } from '../utils/customerAppUrl';
 import '../css/ReceptionComponent.css';
 
@@ -38,6 +39,18 @@ const getQrImageUrl = (url) => {
   qrUrl.searchParams.set('data', url);
   return qrUrl.toString();
 };
+const vietQrBankId = String(process.env.REACT_APP_VIETQR_BANK_ID || '').trim();
+const vietQrAccountNumber = String(process.env.REACT_APP_VIETQR_ACCOUNT_NO || '').trim();
+const vietQrAccountName = String(process.env.REACT_APP_VIETQR_ACCOUNT_NAME || '').trim();
+const buildVietQrUrl = ({ amount, memo }) => {
+  const bankId = encodeURIComponent(vietQrBankId);
+  const accountNumber = encodeURIComponent(vietQrAccountNumber);
+  const qrUrl = new URL(`https://img.vietqr.io/image/${bankId}-${accountNumber}-compact2.svg`);
+  qrUrl.searchParams.set('amount', String(amount));
+  qrUrl.searchParams.set('addInfo', memo);
+  qrUrl.searchParams.set('accountName', vietQrAccountName);
+  return qrUrl.toString();
+};
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[character]));
@@ -67,10 +80,26 @@ class ReceptionComponent extends Component {
       completingReservation: false,
       confirmingPayment: false,
       paymentMethod: 'CASH',
+      vietQrUrl: '',
+      transferMemo: '',
+      paymentQrLoaded: false,
+      paymentQrError: '',
       error: '',
+      activeTab: props.initialTab || 'service',
+      customerForm: { name: '', phone: '', username: '', password: '', email: '', rating: '5', review: '' },
+      creatingCustomer: false,
+      customerError: '',
+      customerSuccess: '',
+      invoice: null,
       tableEntryUrl: '',
       reservationForm: { customerName: '', customerPhone: '', guests: '2', time: '' }
     };
+  }
+
+  componentDidUpdate(previousProps) {
+    if (previousProps.initialTab !== this.props.initialTab) {
+      this.setState({ activeTab: this.props.initialTab || 'service', customerError: '', customerSuccess: '' });
+    }
   }
 
   componentDidMount() {
@@ -85,6 +114,7 @@ class ReceptionComponent extends Component {
   apiConfig = () => ({
     headers: { 'x-access-token': localStorage.getItem('token') }
   });
+
 
   fetchReceptionData = () => {
     this.fetchServiceRequests();
@@ -136,7 +166,10 @@ class ReceptionComponent extends Component {
   openTable = (table) => {
     this.setState({ selectedTable: table, error: '' });
     if (table.status === 'occupied') {
-      this.setState({ modal: 'bill', billLoading: true, billOrders: [] });
+      this.setState({
+        modal: 'bill', billLoading: true, billOrders: [], paymentMethod: 'CASH',
+        vietQrUrl: '', transferMemo: '', paymentQrLoaded: false, paymentQrError: ''
+      });
       axios.get(`/api/admin/tables/${table.id}/bill`, this.apiConfig())
         .then((res) => this.setState({ billOrders: res.data.orders || [], billLoading: false }))
         .catch((err) => this.setState({
@@ -187,9 +220,9 @@ class ReceptionComponent extends Component {
             @page { size: A6 portrait; margin: 0; }
             * { box-sizing: border-box; }
             html, body { width: 105mm; height: 148mm; margin: 0; }
-            body { color: #332925; font-family: Arial, sans-serif; }
+            body { color: #681823; font-family: Arial, sans-serif; }
             .sheet { display: flex; width: 105mm; height: 148mm; flex-direction: column; align-items: center; padding: 0 10mm 7mm; background: #f8f5f0; text-align: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-            .brand { display: flex; width: calc(100% + 20mm); min-height: 24mm; flex-direction: column; justify-content: center; margin: 0 -10mm; border-radius: 0 0 7mm 7mm; background: #4a352e; color: #fff; }
+            .brand { display: flex; width: calc(100% + 20mm); min-height: 24mm; flex-direction: column; justify-content: center; margin: 0 -10mm; border-radius: 0 0 7mm 7mm; background: #681823; color: #fff; }
             .brand strong { font-size: 16pt; }
             .brand span { margin-top: 2mm; font-size: 8pt; }
             .qr-panel { display: flex; width: 100%; flex-direction: column; align-items: center; margin-top: 8mm; padding: 5mm 3mm 3mm; border-radius: 7mm; background: #fff; }
@@ -243,7 +276,47 @@ class ReceptionComponent extends Component {
     this.setState({ selectedTable: table, modal: 'reservation-details', error: '' });
   };
 
-  closeModal = () => this.setState({ modal: '', selectedTable: null, error: '', billOrders: [] });
+  closeModal = () => this.setState({
+    modal: '', selectedTable: null, error: '', billOrders: [],
+    vietQrUrl: '', transferMemo: '', paymentQrLoaded: false, paymentQrError: ''
+  });
+
+  prepareVietQr = () => {
+    const { selectedTable } = this.state;
+    const amount = Math.round(this.getBillTotal());
+    if (!vietQrBankId || !vietQrAccountNumber || !vietQrAccountName) {
+      this.setState({
+        vietQrUrl: '', transferMemo: '', paymentQrLoaded: false,
+        paymentQrError: 'Hãy cấu hình ngân hàng, số tài khoản và tên chủ tài khoản trong client-admin/.env.local rồi khởi động lại client.'
+      });
+      return;
+    }
+    if (!selectedTable || amount <= 0) {
+      this.setState({ vietQrUrl: '', transferMemo: '', paymentQrLoaded: false, paymentQrError: 'Hóa đơn chưa có số tiền hợp lệ để tạo mã QR.' });
+      return;
+    }
+
+    const memo = `VANLANG${selectedTable.id}${Date.now().toString().slice(-8)}`;
+    this.setState({
+      vietQrUrl: buildVietQrUrl({ amount, memo }),
+      transferMemo: memo,
+      paymentQrLoaded: false,
+      paymentQrError: ''
+    });
+  };
+
+  handlePaymentMethodChange = (event) => {
+    const paymentMethod = event.target.value;
+    this.setState({
+      paymentMethod,
+      error: '',
+      vietQrUrl: '',
+      transferMemo: '',
+      paymentQrLoaded: false,
+      paymentQrError: ''
+    });
+    if (paymentMethod === 'BANK_TRANSFER') this.prepareVietQr();
+  };
 
   updateReservationForm = (event) => {
     const { name, value } = event.target;
@@ -307,13 +380,92 @@ class ReceptionComponent extends Component {
 
   getBillTotal = () => this.state.billOrders.reduce((sum, order) => sum + this.getOrderTotal(order), 0);
 
+  updateCustomerForm = (event) => {
+    const { name, value } = event.target;
+    this.setState(state => ({ customerForm: { ...state.customerForm, [name]: value }, customerError: '', customerSuccess: '' }));
+  };
+
+  createCustomerAccount = (event) => {
+    event.preventDefault();
+    const { customerForm } = this.state;
+    this.setState({ creatingCustomer: true, customerError: '', customerSuccess: '' });
+    axios.post('/api/admin/reception/customers', {
+      ...customerForm,
+      rating: Number(customerForm.rating)
+    }, this.apiConfig())
+      .then((response) => {
+        this.setState({
+          creatingCustomer: false,
+          customerSuccess: `Đã tạo tài khoản cho ${response.data?.customer?.name || customerForm.name}. Nhớ gửi tên đăng nhập và mật khẩu cho khách.`,
+          customerForm: { name: '', phone: '', username: '', password: '', email: '', rating: '5', review: '' }
+        });
+      })
+      .catch((error) => this.setState({
+        creatingCustomer: false,
+        customerError: error.response?.data?.message || 'Không thể tạo tài khoản khách lúc này.'
+      }));
+  };
+
+  printInvoice = () => {
+    const { invoice } = this.state;
+    if (!invoice) return;
+    const printWindow = window.open('', '_blank', 'popup,width=760,height=900');
+    if (!printWindow) {
+      this.setState({ error: 'Trình duyệt đang chặn cửa sổ in. Hãy cho phép pop-up rồi thử lại.' });
+      return;
+    }
+    const rows = invoice.orders.map(order => {
+      const itemRows = (order.items || []).map(item => {
+      const name = escapeHtml(item.product?.name || 'Món ăn');
+      const extras = Object.entries(item.selectedToppings || {}).map(([label, count]) => `${escapeHtml(label)} × ${Number(count)}`).join(', ');
+      const notes = [extras, item.drinkOptions ? formatDrinkOptions(item.drinkOptions) : '', item.note || ''].filter(Boolean).map(escapeHtml).join(' · ');
+      const quantity = Number(item.quantity || 0);
+      const toppingTotal = item.toppingTotal != null ? Number(item.toppingTotal) : Object.entries(item.selectedToppings || {}).reduce((sum, [label, count]) => sum + (toppingPrices[label] || 0) * Number(count || 0), 0);
+      const lineTotal = (Number(item.price || item.product?.price || 0) + toppingTotal) * quantity;
+        return `<tr><td><strong>${name}</strong>${notes ? `<small>${notes}</small>` : ''}</td><td>${quantity}</td><td>${formatCurrency(lineTotal)}</td></tr>`;
+      }).join('');
+      const discount = Number(order.discount || 0);
+      const discountRow = discount > 0
+        ? `<tr><td>Ưu đãi${order.voucherCode ? ` · ${escapeHtml(order.voucherCode)}` : ''}</td><td></td><td>−${formatCurrency(discount)}</td></tr>`
+        : '';
+      return `${itemRows}${discountRow}`;
+    }).join('');
+    const method = invoice.paymentMethod === 'CASH' ? 'Tiền mặt' : invoice.paymentMethod === 'MOMO_QR' ? 'MoMo QR' : 'Chuyển khoản VietQR';
+    const printDocument = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hóa đơn ${escapeHtml(invoice.invoiceNo)}</title><style>
+      *{box-sizing:border-box}body{margin:0;padding:28px;color:#302223;font:14px/1.5 Arial,sans-serif}.receipt{max-width:620px;margin:0 auto;padding:30px;border:1px solid #eadeda;border-radius:18px}.brand{text-align:center;padding-bottom:18px;border-bottom:1px dashed #efd8dc}.brand h1{margin:0;color:#681823;font-size:23px}.brand p{margin:5px 0 0;color:#807370}.meta{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:20px 0}.meta span{color:#807370}table{width:100%;border-collapse:collapse}th,td{padding:11px 6px;border-bottom:1px solid #f0e6e3;text-align:left;vertical-align:top}th{color:#807370;font-size:11px;text-transform:uppercase}td small{display:block;margin-top:3px;color:#807370}.total{display:flex;justify-content:space-between;margin-top:18px;padding-top:14px;border-top:1px dashed #efd8dc;color:#681823;font-size:18px;font-weight:700}.footer{margin-top:22px;text-align:center;color:#807370}@media print{body{padding:0}.receipt{max-width:none;border:0;border-radius:0}}
+    </style></head><body><main class="receipt"><header class="brand"><h1>Nhà hàng Văn Lang</h1><p>HÓA ĐƠN THANH TOÁN</p></header><section class="meta"><div><span>Mã hóa đơn</span><br><strong>${escapeHtml(invoice.invoiceNo)}</strong></div><div><span>Thời gian</span><br><strong>${new Date(invoice.paidAt).toLocaleString('vi-VN')}</strong></div><div><span>Bàn</span><br><strong>${escapeHtml(invoice.tableName)}</strong></div><div><span>Thanh toán</span><br><strong>${method}</strong></div></section><table><thead><tr><th>Món ăn</th><th>SL</th><th>Thành tiền</th></tr></thead><tbody>${rows}</tbody></table><div class="total"><span>Tổng thanh toán</span><span>${formatCurrency(invoice.total)}</span></div><p class="footer">Cảm ơn quý khách và hẹn gặp lại!</p></main></body></html>`;
+    printWindow.document.open();
+    printWindow.document.write(printDocument);
+    printWindow.document.close();
+    printWindow.onafterprint = () => printWindow.close();
+    setTimeout(() => { printWindow.focus(); printWindow.print(); }, 250);
+  };
+
   confirmPayment = () => {
     const { selectedTable, paymentMethod } = this.state;
     if (!selectedTable || this.state.billOrders.length === 0) return;
+    if (paymentMethod === 'BANK_TRANSFER' && (!this.state.vietQrUrl || !this.state.paymentQrLoaded)) {
+      this.setState({ error: this.state.paymentQrError || 'Mã QR chuyển khoản chưa tải xong.' });
+      return;
+    }
+    const invoice = {
+      invoiceNo: `VL-${Date.now().toString().slice(-8)}`,
+      tableName: selectedTable.name,
+      orders: this.state.billOrders,
+      total: this.getBillTotal(),
+      paymentMethod,
+      paidAt: new Date()
+    };
+    const firstOrder = this.state.billOrders[0];
+    const firstName = firstOrder.customerName || firstOrder.customer?.name || '';
+    const firstPhone = firstOrder.customerPhone || firstOrder.customer?.phone || '';
     this.setState({ confirmingPayment: true, error: '' });
     axios.put(`/api/admin/tables/${selectedTable.id}/checkout`, { paymentMethod }, this.apiConfig())
       .then(() => {
-        this.setState({ modal: '', selectedTable: null, billOrders: [], confirmingPayment: false });
+        this.setState(state => ({
+          modal: 'invoice', invoice, selectedTable: null, billOrders: [], confirmingPayment: false,
+          customerForm: { ...state.customerForm, name: firstName, phone: firstPhone }
+        }));
         this.fetchReceptionData();
       })
       .catch((err) => this.setState({
@@ -332,15 +484,42 @@ class ReceptionComponent extends Component {
     const {
       tables, reservations, stats, selectedTable, modal, billOrders, billLoading,
       savingReservation, completingReservation, confirmingPayment, error, reservationForm,
-      serviceRequests, resolvingRequestIds, serviceRequestError, tableEntryUrl
+      serviceRequests, resolvingRequestIds, serviceRequestError, tableEntryUrl, activeTab,
+      customerForm, creatingCustomer, customerError, customerSuccess, invoice, paymentMethod,
+      vietQrUrl, transferMemo, paymentQrLoaded, paymentQrError
     } = this.state;
     const selectedReservation = selectedTable && reservations.find(
       item => tableNumber(item.tableNo) === selectedTable.id
     );
-
     return (
       <div className="reception-container">
-        <h2 className="reception-title">QUẢN LÝ LỄ TÂN &amp; ĐẶT BÀN</h2>
+        <h2 className="reception-title">Quầy lễ tân</h2>
+        <nav className="reception-tabs" aria-label="Tác vụ lễ tân">
+          <NavLink to="/admin/reception" end className={({ isActive }) => isActive ? 'reception-tab active' : 'reception-tab'}>Bàn &amp; đặt chỗ</NavLink>
+          <NavLink to="/admin/reception/customers" className={({ isActive }) => isActive ? 'reception-tab active' : 'reception-tab'}>Tạo tài khoản khách</NavLink>
+        </nav>
+
+        {activeTab === 'customers' ? (
+          <section className="reception-customer-panel">
+            <div className="reception-customer-intro">
+              <span className="reception-form-icon">♙</span>
+              <div><h3>Đăng ký thành viên</h3><p>Thu thập thông tin và cảm nhận của khách sau bữa ăn.</p></div>
+            </div>
+            {customerError && <div className="reception-error" role="alert">{customerError}</div>}
+            {customerSuccess && <div className="reception-success" role="status">{customerSuccess}</div>}
+            <form className="reception-customer-form" onSubmit={this.createCustomerAccount}>
+              <label>Họ và tên<input name="name" value={customerForm.name} onChange={this.updateCustomerForm} required maxLength="100" autoComplete="name" /></label>
+              <label>Số điện thoại<input name="phone" type="tel" value={customerForm.phone} onChange={this.updateCustomerForm} required maxLength="30" autoComplete="tel" /></label>
+              <label>Tên đăng nhập<input name="username" value={customerForm.username} onChange={this.updateCustomerForm} required maxLength="60" autoComplete="username" /></label>
+              <label>Mật khẩu khởi tạo<input name="password" type="password" value={customerForm.password} onChange={this.updateCustomerForm} required minLength="6" autoComplete="new-password" /></label>
+              <label>Email <span>(không bắt buộc)</span><input name="email" type="email" value={customerForm.email} onChange={this.updateCustomerForm} maxLength="150" autoComplete="email" /></label>
+              <label>Đánh giá<select name="rating" value={customerForm.rating} onChange={this.updateCustomerForm}><option value="5">★★★★★ · Rất hài lòng</option><option value="4">★★★★☆ · Hài lòng</option><option value="3">★★★☆☆ · Bình thường</option><option value="2">★★☆☆☆ · Chưa hài lòng</option><option value="1">★☆☆☆☆ · Cần cải thiện</option></select></label>
+              <label className="reception-review-field">Góp ý của khách<textarea name="review" value={customerForm.review} onChange={this.updateCustomerForm} maxLength="1000" rows="4" placeholder="Ghi lại món ăn, dịch vụ hoặc trải nghiệm khách muốn chia sẻ..." /></label>
+              <div className="reception-form-footer"><p>Tài khoản mới sẽ dùng được ngay sau khi tạo. Hãy gửi tên đăng nhập và mật khẩu cho khách.</p><button className="button-primary" type="submit" disabled={creatingCustomer}>{creatingCustomer ? 'Đang tạo tài khoản…' : 'Tạo tài khoản khách'}</button></div>
+            </form>
+          </section>
+        ) : (
+          <>
 
         <section className="service-requests-section" aria-live="polite">
           <div className="service-requests-heading">
@@ -410,6 +589,7 @@ class ReceptionComponent extends Component {
                     <span className="table-status-text">{this.renderTableStatus(table)}</span>
                     <span className="table-note">{table.note || '4 ghế'}</span>
                     {table.status === 'occupied' && <span className="table-action-hint">Bấm để tính tiền</span>}
+                    {table.status === 'reserved' && <span className="table-action-hint">Bấm để xem lịch đặt</span>}
                     {table.status === 'empty' && <span className="table-action-hint">Bấm để đặt bàn</span>}
                   </button>
                   <button type="button" className="table-qr-button" onClick={() => this.openTableQr(table)}>
@@ -445,6 +625,8 @@ class ReceptionComponent extends Component {
             </div>
           </section>
         </div>
+          </>
+        )}
 
         {modal && (
           <div className="reception-modal-backdrop" onMouseDown={(event) => {
@@ -509,11 +691,32 @@ class ReceptionComponent extends Component {
                       </div>
                       <label className="bill-payment-method">
                         Phương thức thanh toán
-                        <select value={this.state.paymentMethod} onChange={(event) => this.setState({ paymentMethod: event.target.value })}>
+                        <select value={paymentMethod} onChange={this.handlePaymentMethodChange}>
                           <option value="CASH">Tiền mặt</option>
-                          <option value="BANK_TRANSFER">Chuyển khoản</option>
+                          <option value="BANK_TRANSFER">Chuyển khoản · VietQR</option>
                         </select>
                       </label>
+                      {paymentMethod === 'BANK_TRANSFER' && (
+                        <section className="bank-transfer-panel" aria-live="polite">
+                          <div className="bank-transfer-heading">
+                            <strong>Quét VietQR để chuyển khoản</strong>
+                            <span>{formatCurrency(this.getBillTotal())}</span>
+                          </div>
+                          {paymentQrError ? (
+                            <p className="payment-qr-error" role="alert">{paymentQrError}</p>
+                          ) : (
+                            <img
+                              className="bank-transfer-qr"
+                              src={vietQrUrl}
+                              alt={`VietQR chuyển ${formatCurrency(this.getBillTotal())}`}
+                              onLoad={() => this.setState({ paymentQrLoaded: true })}
+                              onError={() => this.setState({ paymentQrLoaded: false, paymentQrError: 'Không tải được VietQR. Kiểm tra kết nối mạng và thông tin ngân hàng trong .env.local.' })}
+                            />
+                          )}
+                          {transferMemo && <div className="bank-transfer-details"><span>Nội dung chuyển khoản</span><strong>{transferMemo}</strong></div>}
+                          <p className="bank-transfer-hint">Khách quét bằng ứng dụng ngân hàng. Lễ tân kiểm tra tiền đã vào tài khoản rồi mới xác nhận thanh toán.</p>
+                        </section>
+                      )}
                     </>
                   )}
                   {error && <div className="reception-error">{error}</div>}
@@ -522,7 +725,7 @@ class ReceptionComponent extends Component {
                     <button
                       type="button"
                       className="button-primary"
-                      disabled={billLoading || billOrders.length === 0 || confirmingPayment}
+                      disabled={billLoading || billOrders.length === 0 || confirmingPayment || (paymentMethod === 'BANK_TRANSFER' && (!vietQrUrl || !paymentQrLoaded))}
                       onClick={this.confirmPayment}
                     >
                       {confirmingPayment ? 'Đang xác nhận...' : 'Xác nhận đã nhận tiền'}
@@ -531,10 +734,26 @@ class ReceptionComponent extends Component {
                 </>
               )}
 
+              {modal === 'invoice' && invoice && (
+                <div className="invoice-confirmation">
+                  <div className="invoice-success-icon">✓</div>
+                  <span className="invoice-kicker">THANH TOÁN THÀNH CÔNG</span>
+                  <h3>Hóa đơn đã sẵn sàng</h3>
+                  <p className="modal-muted">{invoice.invoiceNo} · {invoice.tableName} · {new Date(invoice.paidAt).toLocaleString('vi-VN')}</p>
+                  {error && <div className="reception-error" role="alert">{error}</div>}
+                  <div className="invoice-total"><span>Đã nhận</span><strong>{formatCurrency(invoice.total)}</strong></div>
+                  <div className="invoice-actions">
+                    <button type="button" className="button-secondary" onClick={this.closeModal}>Đóng</button>
+                    <button type="button" className="button-primary" onClick={this.printInvoice}>In hóa đơn</button>
+                  </div>
+                  <NavLink className="invoice-register-link" to="/admin/reception/customers" onClick={() => this.setState({ modal: '', activeTab: 'customers' })}>Tạo tài khoản và ghi nhận đánh giá của khách →</NavLink>
+                </div>
+              )}
+
               {modal === 'reserve' && (
                 <>
                   <h3>Đặt bàn trước · {selectedTable?.name}</h3>
-                  <p className="modal-muted">Lịch đặt sẽ được thêm vào danh sách hôm nay. Bàn chuyển màu vàng trong 2 giờ trước giờ hẹn.</p>
+                  <p className="modal-muted">Lịch đặt sẽ được thêm vào danh sách hôm nay. Bàn chuyển màu trong 2 giờ trước giờ hẹn.</p>
                   <form className="reservation-form" onSubmit={this.createReservation}>
                     <label>
                       Tên khách hàng

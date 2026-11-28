@@ -1,7 +1,7 @@
 /* Thanh Menu tràn toàn bộ chiều rộng màn hình */
 .admin-navbar {
   width: 100%;
-  background-color: #4A2E2B;
+  background-color: #681823;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -29,7 +29,7 @@
 
 /* Kiểu nút Menu mặc định */
 .admin-nav-item {
-  color: #E0D5C1;
+  color: #f8ecee;
   text-decoration: none;
   font-weight: 500;
   font-size: 14px;
@@ -40,12 +40,12 @@
 
 .admin-nav-item:hover {
   color: #FFF;
-  background-color: #723A30;
+  background-color: #681823;
 }
 
 /* Highlight mục đang chọn */
 .admin-nav-item.active {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF !important;
   font-weight: bold;
   box-shadow: 0 2px 8px rgba(200, 90, 50, 0.4);
@@ -60,7 +60,7 @@
 }
 
 .btn-logout {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 6px 16px;
@@ -71,5 +71,5 @@
 }
 
 .btn-logout:hover {
-  background-color: #723A30;
+  background-color: #681823;
 }

@@ -1,11 +1,11 @@
 .order-container {
   padding: 20px;
-  background-color: #F9F6F0;
+  background-color: #F7F3F1;
   min-height: 100vh;
 }
 
 .order-title {
-  color: #4A2E2B;
+  color: #681823;
   margin-bottom: 20px;
   font-weight: bold;
 }
@@ -34,7 +34,7 @@
 .order-stat-value {
   font-size: 22px;
   font-weight: bold;
-  color: #4A2E2B;
+  color: #681823;
 }
 
 /* Khu vực lọc & tìm kiếm */
@@ -55,8 +55,8 @@
 }
 
 .order-tab-btn {
-  background-color: #F4EBE1;
-  color: #4A2E2B;
+  background-color: #F8ECEE;
+  color: #681823;
   border: none;
   padding: 8px 18px;
   border-radius: 20px;
@@ -67,7 +67,7 @@
 }
 
 .order-tab-btn.active {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   font-weight: bold;
 }
@@ -83,7 +83,7 @@
   min-width: 180px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #E0D5C1;
+  border: 1px solid #f8ecee;
   font-size: 14px;
   outline: none;
   background-color: #FAFAFA;
@@ -98,13 +98,13 @@
   padding: 14px 18px;
   border-radius: 12px;
   background: #fff;
-  color: #6f625a;
+  color: #5b5152;
   font-size: 13px;
   box-shadow: 0 2px 8px rgba(0,0,0,.04);
 }
 
-.list-pagination-actions { display: flex; align-items: center; gap: 12px; color: #4a2e2b; }
-.list-pagination-actions button { padding: 7px 13px; border: 1px solid #e0d5c1; border-radius: 8px; background: #faf7f3; color: #4a2e2b; font: inherit; cursor: pointer; }
+.list-pagination-actions { display: flex; align-items: center; gap: 12px; color: #681823; }
+.list-pagination-actions button { padding: 7px 13px; border: 1px solid #f8ecee; border-radius: 8px; background: #faf7f3; color: #681823; font: inherit; cursor: pointer; }
 .list-pagination-actions button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* Bảng danh sách đơn hàng */
@@ -122,11 +122,11 @@
 }
 
 .order-table th {
-  background-color: #F4EBE1;
+  background-color: #F8ECEE;
   padding: 12px 14px;
   font-size: 13px;
-  color: #4A2E2B;
-  border-bottom: 2px solid #E0D5C1;
+  color: #681823;
+  border-bottom: 2px solid #f8ecee;
 }
 
 .order-table td {
@@ -139,8 +139,8 @@
 
 /* Trạng thái đơn hàng badges */
 .badge-pending {
-  background-color: #FFF8E1;
-  color: #F57F17;
+  background-color: #f8ecee;
+  color: #a84550;
   padding: 6px 12px;
   border-radius: 12px;
   font-size: 12px;
@@ -176,7 +176,7 @@
 
 /* Nút thao tác */
 .btn-action-primary {
-  background-color: #8C4A3E;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 6px 16px;
@@ -189,11 +189,11 @@
 }
 
 .btn-action-primary:hover {
-  background-color: #723A30;
+  background-color: #681823;
 }
 
 .btn-action-secondary {
-  background-color: #5A4A42;
+  background-color: #922536;
   color: #FFF;
   border: none;
   padding: 6px 16px;
@@ -205,7 +205,7 @@
 }
 
 .btn-action-secondary:hover {
-  background-color: #4A3A32;
+  background-color: #681823;
 }
 
 .order-detail-backdrop {
@@ -235,12 +235,12 @@
   align-items: flex-start;
   margin-bottom: 20px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #eee5dc;
+  border-bottom: 1px solid #f8ecee;
 }
 
-.order-detail-header span { color: #a16d56; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
-.order-detail-header h3 { margin: 5px 0 0; color: #412d25; font-size: 23px; }
-.order-detail-header button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #f5eee8; color: #624c3f; font-size: 25px; cursor: pointer; }
+.order-detail-header span { color: #922536; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.order-detail-header h3 { margin: 5px 0 0; color: #681823; font-size: 23px; }
+.order-detail-header button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #F8F1F2; color: #5b5152; font-size: 25px; cursor: pointer; }
 
 .order-detail-meta {
   display: grid;
@@ -250,16 +250,16 @@
 }
 
 .order-detail-meta > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: #faf7f3; }
-.order-detail-meta span { color: #82756c; font-size: 12px; }
-.order-detail-meta b { color: #3b302a; font-size: 14px; overflow-wrap: anywhere; }
-.order-detail-items h4 { margin: 0 0 10px; color: #48352d; }
-.order-detail-item { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-bottom: 1px solid #f0eae3; }
+.order-detail-meta span { color: #5b5152; font-size: 12px; }
+.order-detail-meta b { color: #302223; font-size: 14px; overflow-wrap: anywhere; }
+.order-detail-items h4 { margin: 0 0 10px; color: #681823; }
+.order-detail-item { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-bottom: 1px solid #f7f3f1; }
 .order-detail-item-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.order-detail-item-main b { color: #392d27; }
-.order-detail-item-main span, .order-detail-item small { color: #766b63; font-size: 13px; }
+.order-detail-item-main b { color: #681823; }
+.order-detail-item-main span, .order-detail-item small { color: #5b5152; font-size: 13px; }
 .order-detail-total { margin-top: 16px; padding: 14px; border-radius: 13px; background: #faf7f3; }
-.order-detail-total > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; color: #776a60; font-size: 14px; }
-.order-detail-total .order-detail-grand-total { margin-top: 5px; padding-top: 12px; border-top: 1px solid #e7ddd2; color: #432f25; font-size: 17px; }
+.order-detail-total > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; color: #5b5152; font-size: 14px; }
+.order-detail-total .order-detail-grand-total { margin-top: 5px; padding-top: 12px; border-top: 1px solid #f8ecee; color: #681823; font-size: 17px; }
 
 @media (max-width: 560px) {
   .list-pagination { align-items: flex-start; flex-direction: column; }

@@ -8,6 +8,10 @@ const formatDrinkOptions = (options) => {
   const iceLabels = { normal: 'Đá thường', less: 'Ít đá', none: 'Không đá' };
   return `${iceLabels[options.ice] || iceLabels.normal} · ${Number(options.sugar ?? 100)}% đường`;
 };
+const formatTableName = (table) => {
+  const number = String(table || '').match(/\d+/)?.[0];
+  return number ? `Bàn ${String(Number(number)).padStart(2, '0')}` : 'Mang về';
+};
 
 class KitchenComponent extends Component {
   constructor(props) {
@@ -55,7 +59,7 @@ class KitchenComponent extends Component {
           table: order.tableNo || order.table
         }));
 
-        // 1. Lọc các đơn hàng đang chờ chế biến (PENDING hoặc APPROVED)
+        // Bếp là nơi duy nhất nhận đơn và chuyển đơn sang trạng thái chế biến.
         const activeOrders = allOrders.filter(o => ['PENDING', 'COOKING', 'APPROVED'].includes(o.status));
         
         const pendingTickets = activeOrders.map((order) => {
@@ -65,7 +69,8 @@ class KitchenComponent extends Component {
 
           return {
             id: order._id,
-            tableName: order.table || 'Bàn 01',
+            tableName: formatTableName(order.table),
+            status: ['COOKING', 'APPROVED'].includes(order.status) ? 'COOKING' : 'PENDING',
             timeAgo: `${diffMinutes} phút trước`,
             urgency: diffMinutes > 10 ? 'urgent' : 'normal',
             items: order.items && order.items.length > 0 
@@ -101,7 +106,7 @@ class KitchenComponent extends Component {
               const timeStr = doneTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
               completedItems.push({
                 id: `${ord._id}-${itemIndex}`,
-                name: `${ord.table || 'Bàn'} - ${it.product?.name || it.name || 'Món ăn'}`,
+                name: `${formatTableName(ord.table)} - ${it.product?.name || it.name || 'Món ăn'}`,
                 detail: `Số lượng: x${it.quantity || 1} • Xong lúc ${timeStr}`
               });
             });
@@ -109,8 +114,10 @@ class KitchenComponent extends Component {
         });
 
         // 3. Tính toán thống kê
-        const pendingCount = pendingTickets.length;
-        const cookingCount = pendingTickets.reduce((acc, t) => acc.concat(t.items), []).length;
+        const pendingCount = pendingTickets.filter(ticket => ticket.status === 'PENDING').length;
+        const cookingCount = pendingTickets
+          .filter(ticket => ticket.status === 'COOKING')
+          .reduce((total, ticket) => total + ticket.items.reduce((sum, item) => sum + Number(item.quantity || 1), 0), 0);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const todayDoneCount = allOrders
@@ -148,17 +155,32 @@ class KitchenComponent extends Component {
     }
   }
 
+  handleStartTicket = async (orderId) => {
+    const token = localStorage.getItem('token');
+    try {
+      const response = await axios.put(`/api/admin/orders/status/${orderId}`, { status: 'COOKING' }, {
+        headers: { 'x-access-token': token }
+      });
+      if (response.data) {
+        this.showToast('Bếp đã nhận đơn và bắt đầu chế biến.');
+        this.fetchRealKitchenData();
+      }
+    } catch (error) {
+      this.showToast(error.response?.data?.message || 'Không thể nhận đơn. Vui lòng thử lại.', 'error');
+    }
+  }
+
   render() {
     const { pendingTickets, completedItems, stats, toast } = this.state;
 
     return (
       <div className="kitchen-container">
-        <div className="kitchen-title">MÀN HÌNH ĐIỀU HÀNH BẾP</div>
+        <div className="kitchen-title">Màn hình bếp</div>
 
         {/* 4 Thẻ thống kê tổng quan */}
         <div className="kitchen-stats">
           <div className="k-stat-card">
-            <div className="k-stat-label">Phiếu chế biến chờ</div>
+            <div className="k-stat-label">Đơn chờ bếp nhận</div>
             <div className="k-stat-value highlight">{stats.pendingCount} Phiếu</div>
           </div>
           <div className="k-stat-card">
@@ -180,7 +202,7 @@ class KitchenComponent extends Component {
           {/* Cột trái: Phiếu gọi món đang chờ chế biến từ DB */}
           <div className="cooking-queue-section">
             <div className="section-header">
-              <span>Phiếu Gọi Món Đang Chờ Chế Biến</span>
+              <span>Đơn mới &amp; đang chế biến</span>
               <span className="sub-note">Dữ liệu thực tế từ khách hàng quét mã</span>
             </div>
 
@@ -191,6 +213,9 @@ class KitchenComponent extends Component {
                     <div className="ticket-header">
                       <span className="table-title">{ticket.tableName}</span>
                       <span className={`time-badge ${ticket.urgency}`}>{ticket.timeAgo}</span>
+                    </div>
+                    <div className={`kitchen-ticket-status ${ticket.status === 'PENDING' ? 'waiting' : 'in-progress'}`}>
+                      {ticket.status === 'PENDING' ? 'Chờ bếp nhận' : 'Đang chế biến'}
                     </div>
 
                     <div className="item-list">
@@ -203,11 +228,13 @@ class KitchenComponent extends Component {
                     </div>
                   </div>
 
-                  <button 
+                  <button
                     className="btn-complete"
-                    onClick={() => this.handleCompleteTicket(ticket.id)}
+                    onClick={() => ticket.status === 'PENDING'
+                      ? this.handleStartTicket(ticket.id)
+                      : this.handleCompleteTicket(ticket.id)}
                   >
-                    Hoàn thành & Chuyển Phục Vụ
+                    {ticket.status === 'PENDING' ? 'Nhận đơn · Bắt đầu chế biến' : 'Hoàn thành món'}
                   </button>
                 </div>
               )) : <div className="no-data">Hiện không có phiếu gọi món nào đang chờ trong hệ thống.</div>}

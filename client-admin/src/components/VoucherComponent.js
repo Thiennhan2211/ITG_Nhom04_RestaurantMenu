@@ -145,7 +145,7 @@ class Voucher extends Component {
           
           {/* CỘT TRÁI: Form Chi Tiết Mã Giảm Giá */}
           <div className="voucher-form-card">
-            <h4 style={{ marginBottom: '20px', color: '#4A2E2B' }}>
+            <h4 style={{ marginBottom: '20px', color: '#681823' }}>
               {isEdit ? 'Chỉnh Sửa Mã Giảm Giá' : 'Chi Tiết Mã Giảm Giá'}
             </h4>
             <form onSubmit={this.btnSaveClick}>
@@ -255,7 +255,7 @@ class Voucher extends Component {
           {/* CỘT PHẢI: Bảng Danh Sách Mã Giảm Giá */}
           <div className="voucher-table-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-              <h4 style={{ margin: 0, color: '#4A2E2B' }}>Danh Sách Mã Giảm Giá Hiện Có</h4>
+              <h4 style={{ margin: 0, color: '#681823' }}>Danh Sách Mã Giảm Giá Hiện Có</h4>
               <span style={{ fontSize: '13px', color: '#666' }}>Tổng cộng: {vouchers.length} Mã</span>
             </div>
 
@@ -295,9 +295,9 @@ class Voucher extends Component {
                     return (
                       <tr key={item._id}>
                         <td style={{ fontWeight: 'bold' }}>{item.autoIndex || (index + 1)}</td>
-                        <td style={{ fontWeight: 'bold', color: '#8C4A3E' }}>{item.code}</td>
+                        <td style={{ fontWeight: 'bold', color: '#922536' }}>{item.code}</td>
                         <td>{item.title || 'N/A'}</td>
-                        <td style={{ fontWeight: 'bold', color: '#C85A32' }}>
+                        <td style={{ fontWeight: 'bold', color: '#A82B3A' }}>
                           {displayDiscount}
                         </td>
                         <td>{(item.minOrder || 0).toLocaleString('vi-VN')} đ</td>

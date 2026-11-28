@@ -32,11 +32,11 @@
 }
 
 .app-toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
-.app-toast-close { flex: 0 0 auto; border: 0; background: transparent; color: #796e66; font-size: 22px; cursor: pointer; }
-.app-toast-error { border-color: #f1d1ce; background: #fffafa; color: #6c2d28; }
+.app-toast-close { flex: 0 0 auto; border: 0; background: transparent; color: #5b5152; font-size: 22px; cursor: pointer; }
+.app-toast-error { border-color: #f1d1ce; background: #fffafa; color: #681823; }
 .app-toast-error .app-toast-icon { background: #fde9e7; color: #b42318; }
-.app-toast-warning { border-color: #f2dfbb; background: #fffdf7; color: #60451b; }
-.app-toast-warning .app-toast-icon { background: #fff1d6; color: #a46b08; }
+.app-toast-warning { border-color: #f8ecee; background: #fffdf7; color: #922536; }
+.app-toast-warning .app-toast-icon { background: #f8ecee; color: #922536; }
 
 @keyframes app-toast-enter {
   from { opacity: 0; transform: translateY(8px); }

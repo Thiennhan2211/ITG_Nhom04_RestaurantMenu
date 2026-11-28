@@ -134,12 +134,12 @@ class Category extends Component {
     const listCategories = Array.isArray(categories) ? categories : [];
     return (
       <div className="category-container">
-        <h3 className="category-title">QUẢN LÝ DANH MỤC THỰC ĐƠN</h3>
+        <h3 className="category-title">Danh mục thực đơn</h3>
         <div className="category-layout">
           
           {/* Cột trái: Form thêm/sửa danh mục */}
           <div className="category-form-card">
-            <h4 style={{ marginBottom: '20px', color: '#4A2E2B' }}>
+            <h4 style={{ marginBottom: '20px', color: '#681823' }}>
               {isEdit ? 'Chỉnh sửa danh mục' : 'Thêm Danh Mục Mới'}
             </h4>
             <form>
@@ -192,7 +192,7 @@ class Category extends Component {
           {/* Cột phải: Bảng danh sách danh mục */}
           <div className="category-table-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-              <h4 style={{ margin: 0, color: '#4A2E2B' }}>Danh Sách Danh Mục Hiện Có</h4>
+              <h4 style={{ margin: 0, color: '#681823' }}>Danh Sách Danh Mục Hiện Có</h4>
               <span style={{ fontSize: '13px', color: '#666' }}>Tổng cộng: {categories.length} Danh mục</span>
             </div>
 
