@@ -207,7 +207,7 @@ class Category extends Component {
                 </tr>
               </thead>
               <tbody>
-                {categories.map((item, index) => (
+                {listCategories.map((item, index) => (
                   <tr key={item._id}>
                     <td style={{ fontWeight: 'bold' }}>{item.autoIndex || (index + 1)}</td>
                     <td style={{ fontWeight: '600' }}>{item.name}</td>

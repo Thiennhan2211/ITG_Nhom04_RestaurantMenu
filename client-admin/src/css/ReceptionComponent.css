@@ -145,6 +145,11 @@
 .reception-content { align-items: stretch; gap: 18px; }
 .table-map-section { flex: 1.7; min-width: 0; padding: 20px; }
 .reservation-section { flex: 1; min-width: 280px; padding: 20px; }
+.reservation-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reservation-section-heading h3 { margin: 0; }
+.reservation-date-filter { display: flex; align-items: center; gap: 8px; color: var(--reception-muted); font-size: 12px; font-weight: 700; }
+.reservation-date-filter input { min-width: 145px; padding: 8px 9px; border: 1px solid var(--reception-line); border-radius: 8px; background: #fff; color: var(--reception-ink); font: inherit; }
+.reservation-date-filter input:focus { outline: 2px solid rgba(140, 74, 62, 0.18); border-color: #922536; }
 
 .table-grid {
   display: grid;
@@ -250,6 +255,8 @@
 .reservation-form label { display: flex; flex: 1; flex-direction: column; gap: 6px; color: var(--reception-ink); font-size: 14px; font-weight: 700; }
 .reservation-form input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #f8ecee; border-radius: 9px; font: inherit; }
 .reservation-form input:focus { outline: 2px solid rgba(140, 74, 62, 0.18); border-color: #922536; }
+.reservation-form input[aria-invalid="true"] { border-color: #bd3e39; background: #fffafa; }
+.reservation-field-error { color: #b12f34; font-size: 12px; font-weight: 500; line-height: 1.4; }
 .reservation-form-row { display: flex; gap: 14px; }
 .reservation-details { padding: 6px 0; color: var(--reception-ink); }
 .reservation-details p { margin: 10px 0; }
@@ -269,6 +276,8 @@
   .reception-stats .stat-card { padding: 13px; }
   .reception-stats .stat-value { font-size: 21px; }
   .table-map-section,.reservation-section { padding: 15px; }
+  .reservation-section-heading { align-items: flex-start; flex-direction: column; }
+  .reservation-date-filter { width: 100%; justify-content: space-between; }
   .table-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .table-box { min-height: 132px; }
   .service-requests-section { padding: 15px; }

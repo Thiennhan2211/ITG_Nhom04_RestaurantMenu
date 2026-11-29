@@ -24,6 +24,23 @@ const getTableNumberFromContext = () => {
   }
 };
 
+const getAdminLoginUrl = () => {
+  const isLocalCustomerDevServer = process.env.NODE_ENV === 'development'
+    && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    && window.location.port === '3002';
+  const configuredUrl = String(process.env.REACT_APP_ADMIN_LOGIN_URL || '').trim();
+  if (configuredUrl) {
+    const loginUrl = new URL(configuredUrl, window.location.origin);
+    if (isLocalCustomerDevServer && loginUrl.origin === window.location.origin) loginUrl.port = '3001';
+    return loginUrl;
+  }
+
+  const adminOrigin = isLocalCustomerDevServer
+    ? `${window.location.protocol}//${window.location.hostname}:3001`
+    : window.location.origin;
+  return new URL('/admin/login', adminOrigin);
+};
+
 class CustomerHomeComponent extends Component {
   constructor(props) {
     super(props);
@@ -65,10 +82,7 @@ class CustomerHomeComponent extends Component {
 
   componentDidMount() {
     if (!localStorage.getItem('token')) {
-      const loginUrl = new URL(
-        process.env.REACT_APP_ADMIN_LOGIN_URL || '/admin/login',
-        window.location.origin
-      );
+      const loginUrl = getAdminLoginUrl();
       loginUrl.searchParams.set('table', getTableNumberFromContext() || '01');
       window.location.replace(loginUrl.toString());
       return;
@@ -318,13 +332,10 @@ class CustomerHomeComponent extends Component {
     localStorage.removeItem('role');
     localStorage.removeItem('username');
 
-    const loginUrl = new URL(
-      process.env.REACT_APP_ADMIN_LOGIN_URL || '/admin/login',
-      window.location.origin
-    );
+    const loginUrl = getAdminLoginUrl();
     loginUrl.searchParams.set('loggedOut', '1');
     loginUrl.searchParams.set('table', tableNumber);
-    window.location.assign(loginUrl.toString());
+    window.location.replace(loginUrl.toString());
   }
 
   render() {
@@ -341,7 +352,6 @@ class CustomerHomeComponent extends Component {
       historyLoading,
       availableVouchers,
       voucherCode,
-      appliedVoucher,
       voucherError,
       isApplyingVoucher,
       selectedProductForDetail, 

@@ -213,6 +213,8 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:f
 .reception-customer-form > label { display: grid; align-content: start; gap: 7px; color: var(--ink-700); font-size: 12px; font-weight: 650; }
 .reception-customer-form > label > span { color: var(--ink-500); font-weight: 400; }
 .reception-customer-form input, .reception-customer-form select, .reception-customer-form textarea { width: 100%; padding: 10px 12px; }
+.reception-customer-form input[aria-invalid="true"] { border-color: #bd3e39; background: #fffafa; }
+.reception-customer-field-error { color: #b12f34 !important; font-size: 12px; font-weight: 500 !important; line-height: 1.4; }
 .reception-review-field, .reception-form-footer { grid-column: 1 / -1; }
 .reception-customer-form textarea { resize: vertical; }
 .reception-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 4px; }
