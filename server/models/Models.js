@@ -5,6 +5,7 @@ const AdminSchema = new mongoose.Schema({
   username: { type: String, required: true },
   password: { type: String, required: true, select: false },
   role: { type: String, default: 'admin' },
+  authVersion: { type: Number, default: 0 },
   name: String
 }, { versionKey: false });
 
@@ -77,6 +78,8 @@ const CustomerSchema = new mongoose.Schema({
   name: String,
   phone: String,
   email: String,
+  role: { type: String, enum: ['admin', 'receptionist', 'kitchen', 'customer'], default: 'customer' },
+  authVersion: { type: Number, default: 0 },
   rating: { type: Number, min: 1, max: 5 },
   review: { type: String, default: '' },
   totalSpent: { type: Number, default: 0, min: 0 },
