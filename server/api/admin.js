@@ -6,6 +6,12 @@ const { Admin, Category, Product, Order, Customer, Voucher, TableRequest, Reserv
 const { createProductUploadSignature } = require('../utils/CloudinaryUtil');
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const personNamePattern = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u;
+const isValidPersonName = (value) => {
+  const name = String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const letters = name.replace(/[^\p{L}\p{M}]/gu, '');
+  return name.length <= 100 && personNamePattern.test(name) && Array.from(letters).length >= 2;
+};
 const isDrinkProduct = (product) => {
   const categoryName = String(product.category?.name || '').toLowerCase();
   return ['uống', 'nước', 'drink', 'beverage'].some(keyword => categoryName.includes(keyword));
@@ -44,6 +50,21 @@ const getVietnamDayRange = (date = new Date()) => {
     start: new Date(Date.UTC(year, month - 1, day) - vietnamOffset),
     end: new Date(Date.UTC(year, month - 1, day + 1) - vietnamOffset)
   };
+};
+const getVietnamDateString = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const year = parts.find(part => part.type === 'year')?.value;
+  const month = parts.find(part => part.type === 'month')?.value;
+  const day = parts.find(part => part.type === 'day')?.value;
+  return `${year}-${month}-${day}`;
+};
+const isValidDateString = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === value;
 };
 const calculateVoucherDiscount = (voucher, subtotal) => {
   const rawDiscount = voucher.discountType === 'percent'
@@ -848,14 +869,20 @@ router.put('/customers/status/:id', JwtUtil.requireRole('admin'), async (req, re
 });
 
 router.post('/reception/customers', JwtUtil.requireRole('receptionist'), async (req, res) => {
-  const name = String(req.body.name || '').trim().slice(0, 100);
-  const phone = String(req.body.phone || '').trim().slice(0, 30);
+  const name = String(req.body.name || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const phone = String(req.body.phone || '').trim().replace(/[\s()-]/g, '');
   const username = String(req.body.username || '').trim().slice(0, 60);
   const password = String(req.body.password || '');
   const email = String(req.body.email || '').trim().slice(0, 150);
   const review = String(req.body.review || '').trim().slice(0, 1000);
   const rating = Number(req.body.rating);
-  if (!name || !phone || !username || password.length < 6 || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+  if (!isValidPersonName(name)) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập họ tên hợp lệ, gồm ít nhất 2 chữ và không có số.' });
+  }
+  if (!/^0\d{9}$/.test(phone)) {
+    return res.status(400).json({ success: false, message: 'Số điện thoại phải có đúng 10 chữ số và bắt đầu bằng số 0.' });
+  }
+  if (!username || password.length < 6 || !Number.isInteger(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ success: false, message: 'Vui lòng nhập tên, số điện thoại, tên đăng nhập, mật khẩu từ 6 ký tự và đánh giá từ 1 đến 5 sao.' });
   }
 
@@ -1108,9 +1135,8 @@ router.get('/tables-status', JwtUtil.requireRole('admin', 'receptionist'), async
   try {
     const now = new Date();
     const reservationHighlightUntil = new Date(now.getTime() + (2 * 60 * 60 * 1000));
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ''))
-      ? String(req.query.date)
-      : now.toISOString().slice(0, 10);
+    const requestedDate = String(req.query.date || '');
+    const date = isValidDateString(requestedDate) ? requestedDate : getVietnamDateString(now);
     const tables = Array.from({ length: 12 }, (_, index) => ({
       id: index + 1,
       name: `Bàn ${String(index + 1).padStart(2, '0')}`,
@@ -1120,17 +1146,19 @@ router.get('/tables-status', JwtUtil.requireRole('admin', 'receptionist'), async
       note: '4 ghế'
     }));
 
-    const activeOrders = await Order.find({
-      paymentStatus: { $ne: 'PAID' },
-      status: { $nin: ['CANCELED', 'CANCELLED'] }
-    }).select('tableNo items cdate');
-    activeOrders.forEach((order) => {
-      const table = tables.find(item => item.id === getTableNumber(order.tableNo));
-      if (!table) return;
-      table.status = 'occupied';
-      table.guests += 1;
-      table.time = order.cdate || new Date();
-    });
+    if (date === getVietnamDateString(now)) {
+      const activeOrders = await Order.find({
+        paymentStatus: { $ne: 'PAID' },
+        status: { $nin: ['CANCELED', 'CANCELLED'] }
+      }).select('tableNo items cdate');
+      activeOrders.forEach((order) => {
+        const table = tables.find(item => item.id === getTableNumber(order.tableNo));
+        if (!table) return;
+        table.status = 'occupied';
+        table.guests += 1;
+        table.time = order.cdate || new Date();
+      });
+    }
 
     const reservations = await Reservation.find({
       serviceDate: date,
@@ -1182,15 +1210,25 @@ router.put('/service-requests/:id/status', JwtUtil.requireRole('admin', 'recepti
 
 router.post('/reservations', JwtUtil.requireRole('admin', 'receptionist'), async (req, res) => {
   const tableNumber = getTableNumber(req.body.tableNo);
-  const customerName = String(req.body.customerName || '').trim().slice(0, 100);
-  const customerPhone = String(req.body.customerPhone || '').trim().slice(0, 30);
+  const customerName = String(req.body.customerName || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const rawPhone = String(req.body.customerPhone || '').trim();
+  const compactPhone = rawPhone.replace(/[\s()-]/g, '');
+  const customerPhone = compactPhone.startsWith('+84') ? `0${compactPhone.slice(3)}` : compactPhone;
   const reservedAt = new Date(req.body.reservedAt);
   const serviceDate = String(req.body.serviceDate || '').trim();
   const guests = Number(req.body.guests);
-  if (tableNumber < 1 || tableNumber > 12 || !customerName || !customerPhone ||
-      Number.isNaN(reservedAt.getTime()) || reservedAt.getTime() <= Date.now() ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(serviceDate) || !Number.isInteger(guests) || guests < 1 || guests > 4) {
-    return res.status(400).json({ success: false, message: 'Vui lòng kiểm tra lại thông tin đặt bàn.' });
+  const validName = isValidPersonName(customerName);
+  const validPhone = /^0\d{9}$/.test(customerPhone);
+  const validDate = isValidDateString(serviceDate);
+  const reservationDateMatches = validDate && !Number.isNaN(reservedAt.getTime())
+    && getVietnamDateString(reservedAt) === serviceDate;
+  if (tableNumber < 1 || tableNumber > 12 || !validName || !validPhone ||
+      Number.isNaN(reservedAt.getTime()) || reservedAt.getTime() <= Date.now() || !reservationDateMatches ||
+      serviceDate < getVietnamDateString() || !Number.isInteger(guests) || guests < 1 || guests > 4) {
+    return res.status(400).json({
+      success: false,
+      message: 'Vui lòng nhập tên hợp lệ, số điện thoại 10 chữ số bắt đầu bằng 0, ngày và giờ trong tương lai, cùng số khách từ 1 đến 4.'
+    });
   }
 
   const tableNo = String(tableNumber);
