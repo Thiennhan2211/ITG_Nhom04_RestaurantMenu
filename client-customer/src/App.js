@@ -11,6 +11,19 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
+axios.interceptors.response.use(
+  response => response,
+  error => {
+    if (error.response?.status === 401 && String(error.config?.url || '').startsWith('/api/')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('role');
+      localStorage.removeItem('username');
+      window.location.reload();
+    }
+    return Promise.reject(error);
+  }
+);
+
 function App() {
   return <CustomerHomeComponent />;
 }
