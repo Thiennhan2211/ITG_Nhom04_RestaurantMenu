@@ -34,10 +34,13 @@ const orderItemsText = (items = []) => items
 function CartModalComponent(props) {
   const {
     cart = [],
+    temporarilyUnavailableCount = 0,
     orders = [],
     activeTab = 'current',
     historyLoading = false,
     availableVouchers = [],
+    canUseVouchers = false,
+    voucherAccessChecked = false,
     voucherCode = '',
     appliedVoucher,
     voucherError = '',
@@ -85,6 +88,11 @@ function CartModalComponent(props) {
                 <p>{itemCount} món chờ gửi bếp</p>
               </div>
             </div>
+            {temporarilyUnavailableCount > 0 && (
+              <div className="cart-unavailable-note" role="status">
+                {temporarilyUnavailableCount} phần đang tạm hết. Món sẽ hiện lại trong giỏ khi bếp bật bán.
+              </div>
+            )}
             {cart.length ? (
               <div className="cart-items-list">
                 {cart.map((item, index) => {
@@ -109,10 +117,15 @@ function CartModalComponent(props) {
                 })}
               </div>
             ) : (
-              <div className="cart-empty">Giỏ món đang trống. Chọn món trong thực đơn để bắt đầu gọi món.</div>
+              <div className="cart-empty">
+                {temporarilyUnavailableCount > 0
+                  ? 'Các món trong giỏ hiện đang tạm hết và chưa thể gửi bếp.'
+                  : 'Giỏ món đang trống. Chọn món trong thực đơn để bắt đầu gọi món.'}
+              </div>
             )}
           </section>
 
+          {canUseVouchers && (
           <section className="voucher-panel">
             <div className="cart-section-heading">
               <div>
@@ -161,6 +174,13 @@ function CartModalComponent(props) {
               </div>
             )}
           </section>
+          )}
+          {voucherAccessChecked && !canUseVouchers && (
+            <section className="voucher-panel voucher-locked-panel" aria-label="Mã ưu đãi">
+              <h3>Mã ưu đãi</h3>
+              <p>Chỉ tài khoản đã đăng nhập mới có thể sử dụng voucher.</p>
+            </section>
+          )}
 
           <section className="cart-section order-history-section">
             <div className="cart-section-heading history-heading">

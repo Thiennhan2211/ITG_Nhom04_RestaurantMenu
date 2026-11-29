@@ -16,7 +16,7 @@ const adminLinks = [
   ['/admin/category', 'Danh mục', '▦'],
   ['/admin/product', 'Thực đơn', '☷'],
   ['/admin/order', 'Đơn hàng', '▤'],
-  ['/admin/customer', 'Khách hàng', '♙'],
+  ['/admin/customer', 'Tài khoản', '♙'],
   ['/admin/voucher', 'Ưu đãi', '◇']
 ];
 

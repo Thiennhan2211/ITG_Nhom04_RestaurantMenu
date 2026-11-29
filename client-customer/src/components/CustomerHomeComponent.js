@@ -63,6 +63,8 @@ class CustomerHomeComponent extends Component {
       historyTab: 'current',
       historyLoading: false,
       availableVouchers: [],
+      canUseVouchers: false,
+      voucherAccessChecked: false,
       voucherCode: '',
       appliedVoucher: null,
       voucherError: '',
@@ -135,6 +137,7 @@ class CustomerHomeComponent extends Component {
     try {
       const response = await axios.get('/api/admin/products', { headers });
       if (Array.isArray(response.data)) {
+        const previousSubtotal = this.getCartSubtotal();
         this.setState((state) => {
           const selectedProduct = state.selectedProductForDetail;
           const updatedSelection = selectedProduct
@@ -146,6 +149,17 @@ class CustomerHomeComponent extends Component {
               ? updatedSelection
               : null
           };
+        }, () => {
+          const currentSubtotal = this.getCartSubtotal();
+          if (currentSubtotal === previousSubtotal || !this.state.appliedVoucher) return;
+          if (currentSubtotal > 0) {
+            this.handleApplyVoucher(this.state.appliedVoucher.code);
+          } else {
+            this.setState({
+              appliedVoucher: null,
+              voucherError: 'Giỏ hàng chưa có món đang bán để áp dụng mã ưu đãi.'
+            });
+          }
         });
       }
     } catch (error) {
@@ -196,13 +210,23 @@ class CustomerHomeComponent extends Component {
       const response = await axios.get('/api/admin/customer-vouchers', {
         headers: token ? { 'x-access-token': token } : {}
       });
-      this.setState({ availableVouchers: Array.isArray(response.data) ? response.data : [] });
+      this.setState({
+        canUseVouchers: Boolean(response.data?.canUseVouchers),
+        voucherAccessChecked: true,
+        availableVouchers: Array.isArray(response.data?.vouchers) ? response.data.vouchers : []
+      });
     } catch (error) {
-      console.error('Không thể tải mã ưu đãi:', error);
+      this.setState({ canUseVouchers: false, voucherAccessChecked: true, availableVouchers: [] });
+      if (error.response?.status !== 403) console.error('Không thể tải mã ưu đãi:', error);
     }
   }
 
-  getCartSubtotal = (cart = this.state.cart) => cart.reduce(
+  getAvailableCart = (cart = this.state.cart, products = this.state.products) => cart.filter((item) => {
+    const currentProduct = products.find(product => String(product._id) === String(item._id));
+    return Boolean(currentProduct && (!currentProduct.status || currentProduct.status === 'Active'));
+  })
+
+  getCartSubtotal = (cart = this.getAvailableCart()) => cart.reduce(
     (sum, item) => sum + Number(item.totalPrice ?? Number(item.price || 0) * Number(item.quantity || 0)), 0
   )
 
@@ -222,6 +246,7 @@ class CustomerHomeComponent extends Component {
   }
 
   handleApplyVoucher = async (rawCode = this.state.voucherCode) => {
+    if (!this.state.canUseVouchers) return;
     const code = String(rawCode || '').trim();
     if (!code) {
       this.setState({ voucherError: 'Vui lòng nhập hoặc chọn mã ưu đãi.' });
@@ -272,7 +297,8 @@ class CustomerHomeComponent extends Component {
   }
 
   handleSubmitOrder = async () => {
-    const { cart, tableName } = this.state;
+    const cart = this.getAvailableCart();
+    const { tableName } = this.state;
     if (cart.length === 0) {
       this.showNotification('Hãy chọn ít nhất một món trước khi gửi bếp.', 'warning');
       return;
@@ -301,7 +327,7 @@ class CustomerHomeComponent extends Component {
     }
     this.setState({
       showCartModal: false,
-      cart: [],
+      cart: this.state.cart.filter(item => !cart.some(orderedItem => String(orderedItem._id) === String(item._id))),
       voucherCode: '',
       appliedVoucher: null,
       voucherError: '',
@@ -351,6 +377,8 @@ class CustomerHomeComponent extends Component {
       historyTab,
       historyLoading,
       availableVouchers,
+      canUseVouchers,
+      voucherAccessChecked,
       voucherCode,
       voucherError,
       isApplyingVoucher,
@@ -366,7 +394,8 @@ class CustomerHomeComponent extends Component {
       return matchCat && matchSearch && (!item.status || item.status === 'Active');
     });
 
-    const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+    const availableCart = this.getAvailableCart();
+    const totalCartCount = availableCart.reduce((sum, item) => sum + item.quantity, 0);
 
     return (
       <div className="customer-home-container">
@@ -487,11 +516,14 @@ class CustomerHomeComponent extends Component {
 
         {showCartModal && (
           <CartModalComponent 
-            cart={cart}
+            cart={availableCart}
+            temporarilyUnavailableCount={Math.max(0, cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0) - totalCartCount)}
             orders={orderHistory}
             activeTab={historyTab}
             historyLoading={historyLoading}
             availableVouchers={availableVouchers}
+            canUseVouchers={canUseVouchers}
+            voucherAccessChecked={voucherAccessChecked}
             voucherCode={voucherCode}
             appliedVoucher={this.getEffectiveVoucher()}
             voucherError={voucherError}

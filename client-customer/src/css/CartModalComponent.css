@@ -149,12 +149,32 @@
   text-align: center;
 }
 
+.cart-unavailable-note {
+  margin: 0 0 11px;
+  padding: 11px 13px;
+  border: 1px solid #f0d7b6;
+  border-radius: 11px;
+  background: #fff8ec;
+  color: #80541d;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .voucher-panel {
   padding: 17px;
   border: 1px solid #f8ecee;
   border-radius: 17px;
   background: #fffafa;
 }
+
+.voucher-locked-panel {
+  border-style: dashed;
+  border-color: #e8d7d4;
+  background: #fbf8f7;
+}
+
+.voucher-locked-panel h3 { margin: 0 0 6px; color: #681823; font-size: 15px; }
+.voucher-locked-panel p { margin: 0; color: #786b6d; font-size: 13px; line-height: 1.45; }
 
 .voucher-entry {
   display: flex;
