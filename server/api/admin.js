@@ -752,103 +752,6 @@ router.post('/customer-vouchers/validate', JwtUtil.requireRole('customer'), asyn
 
 // 4. KHÁCH HÀNG (CUSTOMER)
 router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
-<<<<<<< HEAD
-  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
-  const search = String(req.query.search || '').trim().toLocaleLowerCase('vi');
-  const roleFilter = String(req.query.role || 'ALL').toLowerCase();
-  const [customers, staff] = await Promise.all([
-    Customer.find({ password: { $exists: true, $ne: null } })
-      .select('username name phone email cdate active role')
-      .lean(),
-    Admin.find({}).select('username name role').lean()
-  ]);
-
-  const accounts = [
-    ...customers.map(account => {
-      const role = normalizeAccountRole(account.role || 'customer') || 'customer';
-      return {
-        ...account,
-        accountType: 'customer',
-        role,
-        accountKind: role === 'customer' ? 'customer' : 'staff',
-        active: Number(account.active) === 0 ? 0 : 1
-      };
-    }),
-    ...staff.map(account => ({
-      ...account,
-      accountType: 'staff',
-      role: normalizeAccountRole(account.role || 'admin') || 'admin',
-      accountKind: 'staff',
-      active: 1
-    }))
-  ].filter(account => {
-    const searchable = [account.name, account.username, account.phone, account.email]
-      .filter(Boolean).join(' ').toLocaleLowerCase('vi');
-    const matchesSearch = !search || searchable.includes(search);
-    const matchesRole = roleFilter === 'all' || account.role === roleFilter;
-    const matchesStatus = req.query.status !== 'LOCKED' || account.active === 0;
-    return matchesSearch && matchesRole && matchesStatus;
-  }).sort((a, b) => new Date(b.cdate || 0) - new Date(a.cdate || 0));
-
-  const total = accounts.length;
-  return res.json({
-    accounts: accounts.slice((page - 1) * limit, page * limit),
-    total,
-    page,
-    pages: Math.max(1, Math.ceil(total / limit)),
-    limit
-  });
-});
-
-router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), async (req, res) => {
-  const { accountType, id } = req.params;
-  const role = normalizeAccountRole(req.body.role);
-  if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id) || !role) {
-    return res.status(400).json({ success: false, message: 'Thông tin tài khoản hoặc quyền không hợp lệ.' });
-  }
-
-  const AccountModel = accountType === 'customer' ? Customer : Admin;
-  const accountQuery = AccountModel.findById(id).select('+password');
-  const account = await accountQuery;
-  if (!account || (accountType === 'customer' && !account.password)) {
-    return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
-  }
-  if (accountType === 'customer' && Number(account.active) === 0) {
-    return res.status(409).json({ success: false, message: 'Hãy mở khóa tài khoản trước khi thay đổi quyền.' });
-  }
-
-  const isCurrentUser = String(account.username || account.phone || '').toLocaleLowerCase('vi') ===
-    String(req.decoded.username || '').toLocaleLowerCase('vi');
-  if (isCurrentUser && role !== 'admin') {
-    return res.status(409).json({ success: false, message: 'Bạn không thể tự hạ quyền tài khoản đang đăng nhập.' });
-  }
-
-  const currentRole = normalizeAccountRole(account.role || (accountType === 'staff' ? 'admin' : 'customer'));
-  if (currentRole === role) return res.json({ success: true, account: { _id: account._id, accountType, role } });
-  if (currentRole === 'admin' && role !== 'admin') {
-    const [staffAdmins, customerAdmins] = await Promise.all([
-      Admin.countDocuments({ $or: [{ role: 'admin' }, { role: { $exists: false } }, { role: null }] }),
-      Customer.countDocuments({ role: 'admin', active: { $ne: 0 } })
-    ]);
-    if (staffAdmins + customerAdmins <= 1) {
-      return res.status(409).json({ success: false, message: 'Hệ thống cần giữ lại ít nhất một tài khoản quản trị viên.' });
-    }
-  }
-
-  if (accountType === 'staff' && role === 'customer') {
-    if (!account.password) {
-      return res.status(409).json({ success: false, message: 'Tài khoản này không thể chuyển sang loại khách hàng.' });
-    }
-    const [usernameConflict, idConflict] = await Promise.all([
-      Customer.findOne({ username: new RegExp(`^${escapeRegex(account.username)}$`, 'i') }),
-      Customer.findById(account._id)
-    ]);
-    if (usernameConflict || idConflict) {
-      return res.status(409).json({ success: false, message: 'Không thể chuyển tài khoản vì thông tin đăng nhập đã được sử dụng.' });
-    }
-    try {
-=======
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
@@ -1013,7 +916,6 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
       if (!account.password || usernameConflict || idConflict) {
         return res.status(409).json({ success: false, message: 'Không thể chuyển loại tài khoản vì thông tin đăng nhập đã được sử dụng.' });
       }
->>>>>>> @{-1}
       await Customer.create({
         _id: account._id,
         username: account.username,
@@ -1024,21 +926,6 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
         authVersion: Number(account.authVersion || 0) + 1,
         active: 1
       });
-<<<<<<< HEAD
-      const deletion = await Admin.deleteOne({ _id: account._id });
-      if (deletion.deletedCount !== 1) throw new Error('Staff account changed during role update.');
-    } catch (error) {
-      await Customer.deleteOne({ _id: account._id, username: account.username });
-      return res.status(500).json({ success: false, message: 'Không thể chuyển loại tài khoản lúc này.' });
-    }
-    return res.json({ success: true, account: { _id: account._id, accountType: 'customer', role: 'customer' } });
-  }
-
-  account.role = role;
-  account.authVersion = Number(account.authVersion || 0) + 1;
-  await account.save();
-  return res.json({ success: true, account: { _id: account._id, accountType, role } });
-=======
       await Admin.deleteOne({ _id: account._id });
       return res.json({ success: true, account: { _id: account._id, accountType: 'customer', role } });
     }
@@ -1051,7 +938,6 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
     console.error('Update account role error:', error);
     return res.status(500).json({ success: false, message: 'Không thể cập nhật role tài khoản.' });
   }
->>>>>>> @{-1}
 });
 
 router.get('/customers', JwtUtil.requireRole('admin'), async (req, res) => {
