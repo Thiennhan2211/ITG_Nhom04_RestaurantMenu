@@ -569,6 +569,34 @@ router.get('/orders', JwtUtil.requireRole('admin', 'receptionist', 'kitchen'), a
   });
 });
 
+router.get('/orders/kitchen-average', JwtUtil.requireRole('kitchen'), async (req, res) => {
+  try {
+    const [summary] = await Order.aggregate([
+      { $match: {
+        status: 'COMPLETED',
+        completedAt: { $type: 'date' },
+        cdate: { $type: 'date' },
+        $expr: { $gte: ['$completedAt', '$cdate'] }
+      } },
+      { $project: {
+        durationMinutes: { $divide: [{ $subtract: ['$completedAt', '$cdate'] }, 60000] }
+      } },
+      { $group: {
+        _id: null,
+        averageMinutes: { $avg: '$durationMinutes' },
+        completedOrderCount: { $sum: 1 }
+      } }
+    ]);
+    return res.json({
+      averageMinutes: summary?.averageMinutes ?? null,
+      completedOrderCount: summary?.completedOrderCount || 0
+    });
+  } catch (error) {
+    console.error('Kitchen completion average error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể tải thời gian hoàn thành trung bình.' });
+  }
+});
+
 router.put('/orders/status/:id', JwtUtil.requireRole('kitchen'), async (req, res) => {
   const status = String(req.body.status || '').trim().toUpperCase();
   if (!['COOKING', 'COMPLETED'].includes(status)) {
