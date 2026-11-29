@@ -1,16 +1,17 @@
 {
   "files": {
-    "main.css": "/admin/static/css/main.4210adaa.css",
-    "main.js": "/admin/static/js/main.4f57724c.js",
+    "main.css": "/admin/static/css/main.e88121f6.css",
+    "main.js": "/admin/static/js/main.959a7fbe.js",
     "static/js/453.eaf99cb7.chunk.js": "/admin/static/js/453.eaf99cb7.chunk.js",
+    "static/media/LogoVanLang.png": "/admin/static/media/LogoVanLang.36f24ee3298b31320b22.png",
     "static/media/dong-son-drum.svg": "/admin/static/media/dong-son-drum.18d0b9eb77f13c719f16.svg",
     "index.html": "/admin/index.html",
-    "main.4210adaa.css.map": "/admin/static/css/main.4210adaa.css.map",
-    "main.4f57724c.js.map": "/admin/static/js/main.4f57724c.js.map",
+    "main.e88121f6.css.map": "/admin/static/css/main.e88121f6.css.map",
+    "main.959a7fbe.js.map": "/admin/static/js/main.959a7fbe.js.map",
     "453.eaf99cb7.chunk.js.map": "/admin/static/js/453.eaf99cb7.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.4210adaa.css",
-    "static/js/main.4f57724c.js"
+    "static/css/main.e88121f6.css",
+    "static/js/main.959a7fbe.js"
   ]
 }

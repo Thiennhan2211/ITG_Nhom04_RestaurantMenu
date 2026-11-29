@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import axios from 'axios';
 import { getTableContext, getTableEntryUrl } from '../utils/customerAppUrl';
 import '../css/RegisterComponent.css';
+import restaurantLogo from '../assets/LogoVanLang.png';
 
 class RegisterComponent extends Component {
   constructor(props) {
@@ -70,7 +71,7 @@ class RegisterComponent extends Component {
     return (
       <div className="register-container">
         <div className="register-header">
-          <img className="restaurant-wordmark" src={`${process.env.PUBLIC_URL}/logoVanLang.png`} alt="Nhà hàng Văn Lang" />
+          <img className="restaurant-wordmark" src={restaurantLogo} alt="Nhà hàng Văn Lang" />
         </div>
 
         <div className="register-card">

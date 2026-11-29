@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import { NavLink } from 'react-router-dom';
 import MyContext from '../contexts/MyContext';
 import '../css/MenuComponent.css';
+import restaurantLogo from '../assets/LogoVanLang.png';
 
 const roleLabels = {
   admin: 'Quản trị viên',
@@ -46,7 +47,7 @@ class Menu extends Component {
     return (
       <aside className={navClasses} onMouseLeave={() => this.setState({ collapsedAfterClick: false })}>
         <div className="admin-navbar-brand">
-          <img className="brand-mark" src={`${process.env.PUBLIC_URL}/logoVanLang.png`} alt="" />
+          <img className="brand-mark" src={restaurantLogo} alt="" />
           <span><strong>Văn Lang</strong><small>NHÀ HÀNG · QUẢN LÝ</small></span>
         </div>
         <button

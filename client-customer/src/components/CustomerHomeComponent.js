@@ -27,6 +27,10 @@ const getTableNumberFromContext = () => {
 class CustomerHomeComponent extends Component {
   constructor(props) {
     super(props);
+    this.isFetchingProducts = false;
+    this.isFetchingOrderHistory = false;
+    this.menuUpdateChannel = null;
+    this.liveRefreshTimer = null;
     const tableNumber = getTableNumberFromContext() || '01';
     this.state = {
       categories: [],
@@ -55,6 +59,8 @@ class CustomerHomeComponent extends Component {
 
   componentWillUnmount() {
     clearTimeout(this.notificationTimer);
+    clearInterval(this.liveRefreshTimer);
+    this.menuUpdateChannel?.close();
   }
 
   componentDidMount() {
@@ -70,6 +76,21 @@ class CustomerHomeComponent extends Component {
     this.fetchMenuData();
     this.fetchOrderHistory();
     this.fetchAvailableVouchers();
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.menuUpdateChannel = new BroadcastChannel('van-lang-menu-updates');
+        this.menuUpdateChannel.onmessage = (event) => {
+          if (event.data?.type === 'refresh') this.fetchMenuProducts();
+        };
+      } catch (error) {
+        this.menuUpdateChannel = null;
+      }
+    }
+    this.liveRefreshTimer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      this.fetchMenuProducts();
+      if (this.state.showCartModal) this.fetchOrderHistory(true);
+    }, 3000);
     const storedUsername = localStorage.getItem('username');
     if (storedUsername) {
       this.setState({ accountName: storedUsername });
@@ -89,17 +110,41 @@ class CustomerHomeComponent extends Component {
       })
       .catch(err => console.error("Lỗi tải danh mục:", err));
 
-    axios.get('/api/admin/products', { headers })
-      .then(res => {
-        if (Array.isArray(res.data)) {
-          this.setState({ products: res.data });
-        }
-      })
-      .catch(err => console.error("Lỗi tải thực đơn:", err));
+    this.fetchMenuProducts(false);
   }
 
-  fetchOrderHistory = async () => {
-    this.setState({ historyLoading: true });
+  fetchMenuProducts = async (silent = true) => {
+    if (this.isFetchingProducts) return;
+    this.isFetchingProducts = true;
+    const token = localStorage.getItem('token');
+    const headers = token ? { 'x-access-token': token, 'Authorization': token } : {};
+    try {
+      const response = await axios.get('/api/admin/products', { headers });
+      if (Array.isArray(response.data)) {
+        this.setState((state) => {
+          const selectedProduct = state.selectedProductForDetail;
+          const updatedSelection = selectedProduct
+            ? response.data.find(product => String(product._id) === String(selectedProduct._id))
+            : null;
+          return {
+            products: response.data,
+            selectedProductForDetail: selectedProduct && updatedSelection?.status !== 'Inactive'
+              ? updatedSelection
+              : null
+          };
+        });
+      }
+    } catch (error) {
+      if (!silent) console.error('Không thể tải thực đơn:', error);
+    } finally {
+      this.isFetchingProducts = false;
+    }
+  }
+
+  fetchOrderHistory = async (silent = false) => {
+    if (this.isFetchingOrderHistory) return;
+    this.isFetchingOrderHistory = true;
+    if (!silent) this.setState({ historyLoading: true });
     try {
       const token = localStorage.getItem('token');
       const response = await axios.get('/api/admin/customer/orders', {
@@ -107,9 +152,10 @@ class CustomerHomeComponent extends Component {
       });
       this.setState({ orderHistory: Array.isArray(response.data) ? response.data : [] });
     } catch (error) {
-      console.error('Không thể tải lịch sử đơn hàng:', error);
+      if (!silent) console.error('Không thể tải lịch sử đơn hàng:', error);
     } finally {
-      this.setState({ historyLoading: false });
+      this.isFetchingOrderHistory = false;
+      if (!silent) this.setState({ historyLoading: false });
     }
   }
 
@@ -192,6 +238,8 @@ class CustomerHomeComponent extends Component {
   handleClearVoucher = () => this.setState({ voucherCode: '', appliedVoucher: null, voucherError: '' });
 
   handleHistoryTabChange = (historyTab) => this.setState({ historyTab });
+
+  openCartModal = () => this.setState({ showCartModal: true }, () => this.fetchOrderHistory(true));
 
   showNotification = (message, type = 'success') => {
     clearTimeout(this.notificationTimer);
@@ -341,7 +389,7 @@ class CustomerHomeComponent extends Component {
               <button className="action-btn" onClick={() => this.setState({ showServiceModal: true })}>
                 Gọi phục vụ
               </button>
-              <button className="action-btn" onClick={() => this.setState({ showCartModal: true })}>
+              <button className="action-btn" onClick={this.openCartModal}>
                 Món đã gọi ({totalCartCount})
               </button>
             </div>

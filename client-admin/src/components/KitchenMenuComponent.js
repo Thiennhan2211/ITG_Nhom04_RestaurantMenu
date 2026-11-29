@@ -9,6 +9,7 @@ class KitchenMenuComponent extends Component {
   state = {
     products: [],
     updatingIds: [],
+    refreshing: false,
     error: ''
   };
 
@@ -16,14 +17,30 @@ class KitchenMenuComponent extends Component {
     this.fetchProducts();
   }
 
-  fetchProducts = () => {
-    axios.get('/api/admin/products', {
-      headers: { 'x-access-token': this.context.token }
-    }).then((res) => {
+  notifyCustomerMenu = () => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    try {
+      const channel = new BroadcastChannel('van-lang-menu-updates');
+      channel.postMessage({ type: 'refresh', updatedAt: Date.now() });
+      channel.close();
+    } catch (error) {
+      // Customer screens also poll the API, so menu sync still works without BroadcastChannel.
+    }
+  };
+
+  fetchProducts = async (notifyCustomers = false) => {
+    this.setState({ refreshing: true });
+    try {
+      const res = await axios.get('/api/admin/products', {
+        headers: { 'x-access-token': this.context.token }
+      });
       this.setState({ products: Array.isArray(res.data) ? res.data : [], error: '' });
-    }).catch((error) => {
+      if (notifyCustomers) this.notifyCustomerMenu();
+    } catch (error) {
       this.setState({ error: error.response?.data?.message || 'Không thể tải danh sách món ăn.' });
-    });
+    } finally {
+      this.setState({ refreshing: false });
+    }
   };
 
   toggleAvailability = (product) => {
@@ -37,6 +54,7 @@ class KitchenMenuComponent extends Component {
         products: products.map(item => item._id === product._id ? res.data : item),
         updatingIds: updatingIds.filter(id => id !== product._id)
       }));
+      this.notifyCustomerMenu();
     }).catch((error) => {
       this.setState(({ updatingIds }) => ({
         updatingIds: updatingIds.filter(id => id !== product._id),
@@ -46,7 +64,7 @@ class KitchenMenuComponent extends Component {
   };
 
   render() {
-    const { products, updatingIds, error } = this.state;
+    const { products, updatingIds, refreshing, error } = this.state;
 
     return (
       <div className="kitchen-menu-page">
@@ -55,8 +73,8 @@ class KitchenMenuComponent extends Component {
             <h2>Quản lý tình trạng món</h2>
             <p>Tắt món khi hết hàng để khách không thể gọi món đó.</p>
           </div>
-          <button className="kitchen-menu-refresh" type="button" onClick={this.fetchProducts}>
-            Làm mới
+          <button className="kitchen-menu-refresh" type="button" onClick={() => this.fetchProducts(true)} disabled={refreshing}>
+            {refreshing ? 'Đang làm mới…' : 'Làm mới'}
           </button>
         </div>
 
