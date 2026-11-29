@@ -46,7 +46,7 @@ class Menu extends Component {
     return (
       <aside className={navClasses} onMouseLeave={() => this.setState({ collapsedAfterClick: false })}>
         <div className="admin-navbar-brand">
-          <span className="brand-mark">V</span>
+          <img className="brand-mark" src={`${process.env.PUBLIC_URL}/logoVanLang.png`} alt="" />
           <span><strong>Văn Lang</strong><small>NHÀ HÀNG · QUẢN LÝ</small></span>
         </div>
         <button

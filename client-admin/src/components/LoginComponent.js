@@ -96,7 +96,6 @@ function Login() {
       {/* Header thương hiệu nhà hàng */}
       <div className="login-header">
         <h2>Nhà hàng Văn Lang</h2>
-        <p>Vietnamese Restaurant</p>
       </div>
 
       {/* Card chứa form đăng nhập */}

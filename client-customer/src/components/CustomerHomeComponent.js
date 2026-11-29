@@ -316,7 +316,10 @@ class CustomerHomeComponent extends Component {
         <div className="customer-header">
           <div className="header-content-wrapper">
             <div className="header-top-row">
-              <div className="header-title">Menu đồ ăn - {tableName}</div>
+              <div className="customer-brand">
+                <strong className="customer-brand-name">Nhà hàng Văn Lang</strong>
+                <span className="customer-table-label">Thực đơn · {tableName}</span>
+              </div>
               <div className="user-greeting-area">
                 <span className="greeting-text">Chào: <b>{accountName}</b></span>
                 <button className="btn-logout-inline" onClick={this.handleLogout}>

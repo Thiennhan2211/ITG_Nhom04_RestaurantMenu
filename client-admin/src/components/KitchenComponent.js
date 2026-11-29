@@ -12,6 +12,15 @@ const formatTableName = (table) => {
   const number = String(table || '').match(/\d+/)?.[0];
   return number ? `Bàn ${String(Number(number)).padStart(2, '0')}` : 'Mang về';
 };
+const formatAverageTime = (minutes) => {
+  if (minutes == null || !Number.isFinite(Number(minutes))) return 'Chưa có';
+  const totalMinutes = Math.max(0, Math.round(Number(minutes)));
+  if (totalMinutes < 1) return '< 1 Phút';
+  const hours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+  if (!hours) return `${totalMinutes} Phút`;
+  return remainingMinutes ? `${hours} Giờ ${remainingMinutes} Phút` : `${hours} Giờ`;
+};
 
 class KitchenComponent extends Component {
   constructor(props) {
@@ -24,7 +33,7 @@ class KitchenComponent extends Component {
         pendingCount: 0,
         cookingCount: 0,
         todayDoneCount: 0,
-        avgTime: '12 Phút'
+        avgTime: 'Chưa có'
       }
     };
   }
@@ -49,8 +58,17 @@ class KitchenComponent extends Component {
   // Gọi API lấy dữ liệu thực tế từ MongoDB
   fetchRealKitchenData = () => {
     const token = localStorage.getItem('token');
+    const headers = { 'x-access-token': token };
+    axios.get('/api/admin/orders/kitchen-average', { headers })
+      .then(({ data }) => {
+        this.setState(previous => ({
+          stats: { ...previous.stats, avgTime: formatAverageTime(data?.averageMinutes) }
+        }));
+      })
+      .catch(err => console.error('Lỗi tải thời gian hoàn thành trung bình:', err));
+
     axios.get('/api/admin/orders', {
-      headers: { 'x-access-token': token }
+      headers
     })
     .then((res) => {
       if (Array.isArray(res.data)) {
@@ -62,17 +80,22 @@ class KitchenComponent extends Component {
         // Bếp là nơi duy nhất nhận đơn và chuyển đơn sang trạng thái chế biến.
         const activeOrders = allOrders.filter(o => ['PENDING', 'COOKING', 'APPROVED'].includes(o.status));
         
+        const now = Date.now();
         const pendingTickets = activeOrders.map((order) => {
-          // Tính thời gian tạo đơn tính bằng phút trước
-          const createdTime = new Date(order.cdate || Date.now());
-          const diffMinutes = Math.max(1, Math.floor((new Date() - createdTime) / 60000));
+          const parsedCreatedTime = new Date(order.cdate || now).getTime();
+          const createdAt = Number.isFinite(parsedCreatedTime) ? parsedCreatedTime : now;
+          const ageMinutes = Math.max(0, Math.floor((now - createdAt) / 60000));
+          const isOverdue = ageMinutes >= 15;
 
           return {
             id: order._id,
             tableName: formatTableName(order.table),
             status: ['COOKING', 'APPROVED'].includes(order.status) ? 'COOKING' : 'PENDING',
-            timeAgo: `${diffMinutes} phút trước`,
-            urgency: diffMinutes > 10 ? 'urgent' : 'normal',
+            timeAgo: `${Math.max(1, ageMinutes)} phút trước`,
+            ageMinutes,
+            createdAt,
+            isOverdue,
+            urgency: isOverdue ? 'urgent' : 'normal',
             items: order.items && order.items.length > 0 
               ? order.items.map(i => ({
                   name: i.product?.name || i.name || 'Món ăn',
@@ -85,6 +108,10 @@ class KitchenComponent extends Component {
                 }))
               : [{ name: 'Món ăn từ khách hàng', quantity: 1, note: '' }]
           };
+        }).sort((a, b) => {
+          if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+          if (a.isOverdue) return b.ageMinutes - a.ageMinutes;
+          return a.createdAt - b.createdAt;
         });
 
         // 2. Lọc các đơn hàng đã hoàn thành (COMPLETED) trong ngày để đưa vào cột "Món Vừa Ra Bếp"
@@ -124,16 +151,16 @@ class KitchenComponent extends Component {
           .filter(order => order.status === 'COMPLETED' && new Date(order.completedAt || order.cdate || 0) >= today)
           .reduce((total, order) => total + (order.items || []).reduce((sum, item) => sum + Number(item.quantity || 1), 0), 0);
 
-        this.setState({
+        this.setState(previous => ({
           pendingTickets,
           completedItems,
           stats: {
+            ...previous.stats,
             pendingCount,
             cookingCount,
-            todayDoneCount,
-            avgTime: '12 Phút'
+            todayDoneCount
           }
-        });
+        }));
       }
     })
     .catch(err => console.error("Lỗi tải dữ liệu bếp thật:", err));
@@ -208,7 +235,7 @@ class KitchenComponent extends Component {
 
             <div className="ticket-grid">
               {pendingTickets.length > 0 ? pendingTickets.map((ticket) => (
-                <div key={ticket.id} className="ticket-card">
+                <div key={ticket.id} className={`ticket-card${ticket.isOverdue ? ' overdue' : ''}`}>
                   <div>
                     <div className="ticket-header">
                       <span className="table-title">{ticket.tableName}</span>

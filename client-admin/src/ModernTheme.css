@@ -58,6 +58,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-navbar-brand strong { font-size: 16px; letter-spacing: -.02em; }
 .admin-navbar-brand small { color: #d6b2ae; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
 .brand-mark { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border-radius: 14px; background: #cf7d86; color: #48181c; font-family: Georgia, serif; font-size: 22px; font-weight: 800; }
+.admin-navbar-brand .brand-mark { display: block; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 8px; background: transparent; object-fit: contain; }
+.restaurant-wordmark { display: block; width: min(250px, 70vw); height: auto; margin: 0 auto; }
+.login-header, .register-header { padding: 22px 16px 25px; }
 .sidebar-section-label { height: 0; overflow: hidden; padding: 0; color: #d8a4a5; font-size: 9px; font-weight: 800; letter-spacing: .12em; white-space: nowrap; }
 .admin-navbar:hover .sidebar-section-label, .admin-navbar:focus-within .sidebar-section-label { height: auto; padding: 0 11px 11px; }
 .admin-navbar.collapsed-after-navigation:hover .sidebar-section-label, .admin-navbar.collapsed-after-navigation:focus-within .sidebar-section-label { height: 0 !important; padding: 0 !important; }
@@ -242,6 +245,10 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:f
 .service-requests-heading p, .sub-note { color: var(--ink-500) !important; }
 .table-card, .reservation-item, .service-request-card { border-radius: 14px !important; }
 .ticket-card { border: 1px solid var(--line) !important; border-radius: 16px !important; box-shadow: var(--shadow-soft) !important; }
+.ticket-card.overdue { border: 1px solid #dc2626 !important; background: #fff1f0 !important; box-shadow: 0 0 0 1px rgba(220,38,38,.16), 0 8px 22px rgba(185,28,28,.12) !important; }
+.ticket-card.overdue .ticket-header { border-bottom-color: #fecaca; }
+.ticket-card.overdue .table-title { color: #991b1b; }
+.ticket-card.overdue .time-badge.urgent { background: #dc2626; color: #fff; }
 
 .login-container, .register-container { min-height: 100vh; background: radial-gradient(ellipse at 15% 10%, #f8ecee, transparent 42%), rgba(247,243,241,.82) !important; }
 .login-header, .register-header { background: var(--brand-900) !important; }

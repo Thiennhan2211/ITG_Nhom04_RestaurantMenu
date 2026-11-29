@@ -70,8 +70,7 @@ class RegisterComponent extends Component {
     return (
       <div className="register-container">
         <div className="register-header">
-          <h2>Nhà hàng Văn Lang</h2>
-          <p>Vietnamese Restaurant</p>
+          <img className="restaurant-wordmark" src={`${process.env.PUBLIC_URL}/logoVanLang.png`} alt="Nhà hàng Văn Lang" />
         </div>
 
         <div className="register-card">

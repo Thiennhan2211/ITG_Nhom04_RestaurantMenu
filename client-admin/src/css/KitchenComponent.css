@@ -88,6 +88,12 @@
   justify-content: space-between;
 }
 
+.ticket-card.overdue {
+  border: 1px solid #dc2626;
+  background: #fff1f0;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.12), 0 7px 20px rgba(185, 28, 28, 0.12);
+}
+
 .ticket-header {
   display: flex;
   justify-content: space-between;
