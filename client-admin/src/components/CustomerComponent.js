@@ -10,6 +10,12 @@ const roleLabels = {
   kitchen: 'Bếp',
   customer: 'Khách hàng'
 };
+const tierLabels = {
+  DIAMOND: 'Kim cương',
+  GOLD: 'Vàng',
+  SILVER: 'Bạc',
+  BRONZE: 'Đồng'
+};
 
 class Customer extends Component {
   static contextType = MyContext;
@@ -22,7 +28,9 @@ class Customer extends Component {
       pages: 1,
       total: 0,
       roleFilter: 'ALL',
+      tierFilter: 'ALL',
       searchTerm: '',
+      summary: { total: 0, newThisMonth: 0, vip: 0, totalPoints: 0, tiers: {} },
       loading: true,
       updatingAccountId: '',
       toast: null
@@ -39,14 +47,14 @@ class Customer extends Component {
   }
 
   fetchAccounts = async () => {
-    const { page, roleFilter, searchTerm } = this.state;
+    const { page, roleFilter, tierFilter, searchTerm } = this.state;
     const requestId = (this.requestId || 0) + 1;
     this.requestId = requestId;
     this.setState({ loading: true });
     try {
       const response = await axios.get('/api/admin/accounts', {
         headers: { 'x-access-token': this.context.token },
-        params: { page, limit: 20, role: roleFilter, search: searchTerm }
+        params: { page, limit: 20, role: roleFilter, tier: tierFilter, search: searchTerm }
       });
       if (requestId !== this.requestId) return;
       const pages = Number(response.data?.pages || 1);
@@ -58,6 +66,7 @@ class Customer extends Component {
         accounts: Array.isArray(response.data?.accounts) ? response.data.accounts : [],
         total: Number(response.data?.total || 0),
         pages,
+        summary: response.data?.summary || { total: 0, newThisMonth: 0, vip: 0, totalPoints: 0, tiers: {} },
         loading: false
       });
     } catch (error) {
@@ -101,7 +110,8 @@ class Customer extends Component {
   goToPage = (page) => this.setState({ page }, this.fetchAccounts);
 
   render() {
-    const { accounts, page, pages, total, roleFilter, searchTerm, loading, updatingAccountId, toast } = this.state;
+    const { accounts, page, pages, total, roleFilter, tierFilter, searchTerm, summary, loading, updatingAccountId, toast } = this.state;
+    const tiers = summary.tiers || {};
     const firstAccount = total ? ((page - 1) * 20) + 1 : 0;
     const lastAccount = Math.min(page * 20, total);
 
@@ -115,6 +125,27 @@ class Customer extends Component {
           </div>
           <div className="accounts-total"><strong>{total}</strong><span>tài khoản</span></div>
         </div>
+
+        <section className="accounts-membership-stats" aria-label="Thống kê hạng thành viên">
+          <article className="accounts-member-stat"><span>Tổng thành viên</span><strong>{Number(summary.total || 0).toLocaleString('vi-VN')}</strong></article>
+          <article className="accounts-member-stat"><span>Khách mới tháng này</span><strong>{Number(summary.newThisMonth || 0).toLocaleString('vi-VN')}</strong></article>
+          <article className="accounts-member-stat accounts-member-stat-vip"><span>Thành viên VIP</span><strong>{Number(summary.vip || 0).toLocaleString('vi-VN')}</strong></article>
+          <article className="accounts-member-stat accounts-member-stat-points"><span>Điểm thưởng tháng này</span><strong>{Number(summary.totalPoints || 0).toLocaleString('vi-VN')} P</strong></article>
+        </section>
+
+        <section className="accounts-tier-filter" aria-label="Lọc theo hạng thành viên">
+          <span className="accounts-tier-filter-title">Hạng thành viên</span>
+          <div className="accounts-tier-buttons">
+            <button type="button" className={tierFilter === 'ALL' ? 'active' : ''} aria-pressed={tierFilter === 'ALL'} onClick={() => this.updateFilters({ tierFilter: 'ALL' })}>
+              Tất cả <b>{Number(summary.total || 0)}</b>
+            </button>
+            {['DIAMOND', 'GOLD', 'SILVER', 'BRONZE'].map(tier => (
+              <button type="button" className={tierFilter === tier ? 'active' : ''} aria-pressed={tierFilter === tier} key={tier} onClick={() => this.updateFilters({ tierFilter: tier })}>
+                {tierLabels[tier]} <b>{Number(tiers[tier] || 0)}</b>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <section className="accounts-toolbar" aria-label="Lọc tài khoản">
           <label className="accounts-search">
@@ -146,6 +177,7 @@ class Customer extends Component {
                   <th>Tài khoản</th>
                   <th>Liên hệ</th>
                   <th>Loại tài khoản</th>
+                  <th>Hạng thành viên</th>
                   <th>Trạng thái</th>
                   <th>Ngày tạo</th>
                   <th>Quyền</th>
@@ -153,9 +185,9 @@ class Customer extends Component {
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td className="accounts-empty" colSpan="6">Đang tải danh sách tài khoản…</td></tr>
+                  <tr><td className="accounts-empty" colSpan="7">Đang tải danh sách tài khoản…</td></tr>
                 ) : accounts.length === 0 ? (
-                  <tr><td className="accounts-empty" colSpan="6">Không tìm thấy tài khoản phù hợp.</td></tr>
+                  <tr><td className="accounts-empty" colSpan="7">Không tìm thấy tài khoản phù hợp.</td></tr>
                 ) : accounts.map(account => {
                   const displayName = account.name || account.username || account.phone || 'Chưa cập nhật tên';
                   const accountKey = `${account.accountType}-${account._id}`;
@@ -171,6 +203,9 @@ class Customer extends Component {
                       </td>
                       <td><span>{account.phone || '—'}</span><small className="accounts-email">{account.email || ''}</small></td>
                       <td><span className={`accounts-kind ${account.accountKind === 'staff' ? 'staff' : ''}`}>{account.accountKind === 'staff' ? 'Nhân viên' : 'Khách hàng'}</span></td>
+                      <td>{account.accountKind === 'customer' && account.membershipTier
+                        ? <span className={`accounts-tier-badge tier-${String(account.membershipTier).toLowerCase()}`}>{tierLabels[account.membershipTier] || account.membershipTier}</span>
+                        : <span className="accounts-no-tier">—</span>}</td>
                       <td><span className={`accounts-status ${Number(account.active) === 0 ? 'locked' : ''}`}>{Number(account.active) === 0 ? 'Đã khóa' : 'Đang hoạt động'}</span></td>
                       <td>{account.cdate ? new Date(account.cdate).toLocaleDateString('vi-VN') : '—'}</td>
                       <td>

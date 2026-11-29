@@ -752,6 +752,7 @@ router.post('/customer-vouchers/validate', JwtUtil.requireRole('customer'), asyn
 
 // 4. KHÁCH HÀNG (CUSTOMER)
 router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
+<<<<<<< HEAD
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
   const search = String(req.query.search || '').trim().toLocaleLowerCase('vi');
@@ -847,6 +848,172 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
       return res.status(409).json({ success: false, message: 'Không thể chuyển tài khoản vì thông tin đăng nhập đã được sử dụng.' });
     }
     try {
+=======
+  try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+    const search = String(req.query.search || '').trim().toLocaleLowerCase('vi');
+    const roleFilter = String(req.query.role || 'ALL').toLowerCase();
+    const tierFilter = String(req.query.tier || 'ALL').toUpperCase();
+    const statusFilter = String(req.query.status || 'ALL').toUpperCase();
+    const [customerAccounts, staffAccounts] = await Promise.all([
+      Customer.find({ password: { $exists: true, $ne: null } })
+        .select('username name phone email cdate active role totalSpent')
+        .lean(),
+      Admin.find({}).select('username name role').lean()
+    ]);
+
+    const memberAccounts = customerAccounts.filter(account =>
+      normalizeAccountRole(account.role || 'customer') === 'customer'
+    );
+    const memberIds = memberAccounts.map(account => account._id);
+    const { start: monthStart, end: monthEnd } = getVietnamMonthRange();
+    const paidOrders = {
+      customer: { $in: memberIds },
+      status: { $nin: ['CANCELED', 'CANCELLED'] },
+      $or: [
+        { paymentStatus: 'PAID' },
+        { paymentStatus: { $exists: false }, status: { $in: ['APPROVED', 'COMPLETED'] } }
+      ]
+    };
+    const [spendingRows, monthlyPointRows] = memberIds.length ? await Promise.all([
+      Order.aggregate([
+        { $match: paidOrders },
+        { $group: {
+          _id: '$customer',
+          totalSpent: { $sum: { $ifNull: ['$total', 0] } },
+          lastOrderDate: { $max: { $ifNull: ['$paidAt', '$cdate'] } }
+        } }
+      ]),
+      Order.aggregate([
+        { $match: paidOrders },
+        { $match: { $expr: { $and: [
+          { $gte: [{ $ifNull: ['$paidAt', '$cdate'] }, monthStart] },
+          { $lt: [{ $ifNull: ['$paidAt', '$cdate'] }, monthEnd] }
+        ] } } },
+        { $group: { _id: '$customer', monthlySpent: { $sum: { $ifNull: ['$total', 0] } } } }
+      ])
+    ]) : [[], []];
+
+    const spendingByMember = new Map(spendingRows.map(row => [String(row._id), row]));
+    const pointsByMember = new Map(monthlyPointRows.map(row => [String(row._id), Math.floor(Number(row.monthlySpent || 0) / 10000)]));
+    const memberDetails = memberAccounts.map(account => {
+      const spending = spendingByMember.get(String(account._id));
+      const totalSpent = Math.max(Number(account.totalSpent || 0), Number(spending?.totalSpent || 0));
+      return {
+        totalSpent,
+        points: pointsByMember.get(String(account._id)) || 0,
+        lastOrderDate: spending?.lastOrderDate || null,
+        membershipTier: getTierFromSpend(totalSpent)
+      };
+    });
+    const tierCounts = Object.fromEntries(MEMBER_TIERS.map(tier => [tier, 0]));
+    memberDetails.forEach(member => { tierCounts[member.membershipTier] += 1; });
+    const monthKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit'
+    }).format(new Date());
+    const summary = {
+      total: memberAccounts.length,
+      newThisMonth: memberAccounts.filter(account => account.cdate && new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit'
+      }).format(new Date(account.cdate)) === monthKey).length,
+      vip: tierCounts.GOLD + tierCounts.DIAMOND,
+      totalPoints: memberDetails.reduce((sum, member) => sum + member.points, 0),
+      tiers: tierCounts
+    };
+    const memberDetailsById = new Map(memberAccounts.map((account, index) => [String(account._id), memberDetails[index]]));
+
+    const accounts = [
+      ...customerAccounts.map(account => {
+        const role = normalizeAccountRole(account.role || 'customer') || 'customer';
+        return {
+          ...account,
+          accountType: 'customer',
+          accountKind: role === 'customer' ? 'customer' : 'staff',
+          role,
+          active: Number(account.active) === 0 ? 0 : 1,
+          ...(role === 'customer' ? memberDetailsById.get(String(account._id)) : {})
+        };
+      }),
+      ...staffAccounts.map(account => ({
+        ...account,
+        accountType: 'staff',
+        accountKind: 'staff',
+        role: normalizeAccountRole(account.role || 'admin') || 'admin',
+        active: 1
+      }))
+    ].filter(account => {
+      const searchable = [account.name, account.username, account.phone, account.email]
+        .filter(Boolean).join(' ').toLocaleLowerCase('vi');
+      const matchesSearch = !search || searchable.includes(search);
+      const matchesRole = roleFilter === 'all' || account.role === roleFilter;
+      const matchesTier = tierFilter === 'ALL' ||
+        (account.accountKind === 'customer' && account.membershipTier === tierFilter);
+      const matchesStatus = statusFilter === 'ALL' ||
+        (statusFilter === 'ACTIVE' && account.active === 1) ||
+        (statusFilter === 'LOCKED' && account.active === 0);
+      return matchesSearch && matchesRole && matchesTier && matchesStatus;
+    }).sort((a, b) => new Date(b.cdate || 0) - new Date(a.cdate || 0));
+
+    return res.json({
+      accounts: accounts.slice((page - 1) * limit, page * limit),
+      total: accounts.length,
+      page,
+      pages: Math.max(1, Math.ceil(accounts.length / limit)),
+      limit,
+      summary
+    });
+  } catch (error) {
+    console.error('Load accounts error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể tải danh sách tài khoản.' });
+  }
+});
+
+router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), async (req, res) => {
+  try {
+    const { accountType, id } = req.params;
+    const role = normalizeAccountRole(req.body.role);
+    if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id) || !role) {
+      return res.status(400).json({ success: false, message: 'Thông tin tài khoản hoặc role không hợp lệ.' });
+    }
+
+    const AccountModel = accountType === 'customer' ? Customer : Admin;
+    const account = await AccountModel.findById(id).select('+password');
+    if (!account || (accountType === 'customer' && !account.password)) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+    }
+    if (accountType === 'customer' && Number(account.active) === 0) {
+      return res.status(409).json({ success: false, message: 'Hãy mở khóa tài khoản trước khi thay đổi role.' });
+    }
+
+    const isSelf = String(account.username || account.phone || '').toLowerCase() === String(req.decoded.username || '').toLowerCase();
+    if (isSelf && role !== 'admin') {
+      return res.status(409).json({ success: false, message: 'Bạn không thể tự hạ role tài khoản đang đăng nhập.' });
+    }
+    const currentRole = normalizeAccountRole(account.role || (accountType === 'staff' ? 'admin' : 'customer'));
+    if (currentRole === role && !(accountType === 'staff' && role === 'customer')) {
+      return res.json({ success: true, account: { _id: account._id, accountType, role } });
+    }
+    if (currentRole === 'admin' && role !== 'admin') {
+      const [staffAdmins, customerAdmins] = await Promise.all([
+        Admin.countDocuments({ $or: [{ role: 'admin' }, { role: { $exists: false } }, { role: null }] }),
+        Customer.countDocuments({ role: 'admin', active: { $ne: 0 } })
+      ]);
+      if (staffAdmins + customerAdmins <= 1) {
+        return res.status(409).json({ success: false, message: 'Hệ thống cần giữ lại ít nhất một quản trị viên.' });
+      }
+    }
+
+    if (accountType === 'staff' && role === 'customer') {
+      const usernamePattern = new RegExp(`^${escapeRegex(account.username)}$`, 'i');
+      const [usernameConflict, idConflict] = await Promise.all([
+        Customer.findOne({ username: usernamePattern }),
+        Customer.findById(account._id)
+      ]);
+      if (!account.password || usernameConflict || idConflict) {
+        return res.status(409).json({ success: false, message: 'Không thể chuyển loại tài khoản vì thông tin đăng nhập đã được sử dụng.' });
+      }
+>>>>>>> @{-1}
       await Customer.create({
         _id: account._id,
         username: account.username,
@@ -857,6 +1024,7 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
         authVersion: Number(account.authVersion || 0) + 1,
         active: 1
       });
+<<<<<<< HEAD
       const deletion = await Admin.deleteOne({ _id: account._id });
       if (deletion.deletedCount !== 1) throw new Error('Staff account changed during role update.');
     } catch (error) {
@@ -870,6 +1038,20 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
   account.authVersion = Number(account.authVersion || 0) + 1;
   await account.save();
   return res.json({ success: true, account: { _id: account._id, accountType, role } });
+=======
+      await Admin.deleteOne({ _id: account._id });
+      return res.json({ success: true, account: { _id: account._id, accountType: 'customer', role } });
+    }
+
+    account.role = role;
+    account.authVersion = Number(account.authVersion || 0) + 1;
+    await account.save();
+    return res.json({ success: true, account: { _id: account._id, accountType, role } });
+  } catch (error) {
+    console.error('Update account role error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể cập nhật role tài khoản.' });
+  }
+>>>>>>> @{-1}
 });
 
 router.get('/customers', JwtUtil.requireRole('admin'), async (req, res) => {

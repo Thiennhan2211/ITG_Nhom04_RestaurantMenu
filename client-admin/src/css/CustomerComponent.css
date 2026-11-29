@@ -33,6 +33,88 @@
   font-size: 14px;
 }
 
+.accounts-membership-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 1440px;
+  margin: 0 auto 16px;
+}
+
+.accounts-member-stat {
+  display: grid;
+  gap: 8px;
+  padding: 17px 19px;
+  border: 1px solid #eee4e2;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(61, 32, 35, .04);
+}
+
+.accounts-member-stat span {
+  color: #847577;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.accounts-member-stat strong {
+  color: #681823;
+  font-size: 25px;
+}
+
+.accounts-member-stat-vip strong { color: #a84550; }
+.accounts-member-stat-points strong { color: #2e7d52; }
+
+.accounts-tier-filter {
+  max-width: 1440px;
+  margin: 0 auto 16px;
+  padding: 14px 15px;
+  border: 1px solid #eee4e2;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.accounts-tier-filter-title {
+  display: block;
+  margin: 0 0 10px;
+  color: #796b6d;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.accounts-tier-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.accounts-tier-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #eadfdd;
+  border-radius: 999px;
+  background: #fff;
+  color: #665558;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.accounts-tier-buttons button b {
+  color: #867577;
+  font-size: 11px;
+}
+
+.accounts-tier-buttons button.active {
+  border-color: #8b3a45;
+  background: #f8edef;
+  color: #681823;
+}
+
+.accounts-tier-buttons button.active b { color: #681823; }
+
 .accounts-total {
   display: grid;
   min-width: 120px;
@@ -210,6 +292,20 @@
   color: #681823;
 }
 
+.accounts-tier-badge {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tier-diamond { background: #e9f2fb; color: #28649a; }
+.tier-gold { background: #fbf1d9; color: #8d6814; }
+.tier-silver { background: #eef0f2; color: #5d6976; }
+.tier-bronze { background: #f7e8df; color: #8b5634; }
+.accounts-no-tier { color: #b0a4a6; }
+
 .accounts-status {
   display: inline-block;
   color: #26734d;
@@ -311,6 +407,19 @@
 
   .accounts-heading .customer-title {
     font-size: 24px;
+  }
+
+  .accounts-membership-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .accounts-member-stat {
+    padding: 13px;
+  }
+
+  .accounts-member-stat strong {
+    font-size: 21px;
   }
 
   .accounts-total {
