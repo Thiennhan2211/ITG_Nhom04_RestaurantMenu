@@ -3,6 +3,22 @@
   min-height: 100vh;
   min-height: 100dvh;
   flex-direction: column;
+  isolation: isolate;
+}
+
+.customer-menu-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 100vh;
+  /* Keep the artwork's size steady when the mobile browser toolbar changes height. */
+  height: 100lvh;
+  background:
+    linear-gradient(120deg, #fff3de80, #fff3debd),
+    url('../assets/dong-son-drum.svg') right -11vw top 180px / clamp(420px, 67vw, 960px) auto no-repeat,
+    url('../assets/background.png') left -46px top 295px / clamp(140px, 19vw, 300px) auto no-repeat,
+    var(--customer-paper);
+  pointer-events: none;
 }
 
 .customer-header {
@@ -155,8 +171,39 @@
   .product-card:hover .product-img { transform: scale(1.05); }
 }
 
+@media (max-width: 640px), (hover: none) and (pointer: coarse) and (max-width: 950px) {
+  .customer-menu-backdrop {
+    --menu-drum-size: clamp(286px, min(114vw, 85vh), 565px);
+    background:
+      url('../assets/background.png') left -24px top 33% / clamp(122px, 35vw, 174px) auto no-repeat,
+      url('../assets/maygiua.png') right -25px bottom 12% / clamp(146px, 43vw, 218px) auto no-repeat,
+      url('../assets/dong-son-drum.svg') right calc(var(--menu-drum-size) * -.24) center / var(--menu-drum-size) auto no-repeat,
+      linear-gradient(120deg, #fff8ec, #fff0d6);
+  }
+
+  .product-card {
+    background: linear-gradient(105deg, #fffdf8ed 20%, #fffcf5db 62%, #fffaf09e);
+  }
+
+  .customer-footer { background-size: 100% 4px, 104% var(--footer-art-height); }
+}
+
 @media (max-width: 640px) {
-  .customer-header { background-size: auto 125%, auto; }
+  .customer-header {
+    position: relative;
+    isolation: isolate;
+    background-size: auto 125%, auto;
+  }
+  .customer-header::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: url('../assets/thanhnav.png') center bottom -5px / 106% 58px no-repeat;
+    mask-image: linear-gradient(to top, #000 10px, #0000 55px);
+    pointer-events: none;
+    content: "";
+  }
   .header-top-row { align-items: flex-start; gap: 9px; }
   .customer-brand { gap: 7px; }
   .user-greeting-area { flex-direction: column; align-items: flex-end; gap: 4px; }

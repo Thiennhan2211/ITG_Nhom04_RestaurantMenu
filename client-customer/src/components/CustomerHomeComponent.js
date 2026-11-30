@@ -479,6 +479,7 @@ class CustomerHomeComponent extends Component {
 
     return (
       <div className="customer-home-container">
+        <div className="customer-menu-backdrop" aria-hidden="true" />
         <header className="customer-header">
           <div className="header-content-wrapper">
             <div className="header-top-row">
