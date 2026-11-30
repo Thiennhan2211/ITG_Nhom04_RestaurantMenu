@@ -1,4 +1,5 @@
 import React, { Component } from 'react';
+import AnimatedDialog from './AnimatedDialog';
 import '../css/ProductDetailComponent.css';
 
 const isDrinkProduct = (product) => {
@@ -58,8 +59,8 @@ class ProductDetailComponent extends Component {
   }
 
   // Xác nhận thêm vào giỏ hàng
-  handleAddToCartSubmit = () => {
-    const { product, onAddToCart, onClose } = this.props;
+  handleAddToCartSubmit = (closeDialog) => {
+    const { product, onAddToCart } = this.props;
     const { quantity, note, selectedToppings, drinkOptions } = this.state;
     const isDrink = isDrinkProduct(product);
 
@@ -72,12 +73,8 @@ class ProductDetailComponent extends Component {
       totalPrice: this.calculateTotal()
     };
 
-    if (onAddToCart) {
-      onAddToCart(cartItem);
-    }
-    if (onClose) {
-      onClose();
-    }
+    onAddToCart(cartItem);
+    closeDialog();
   }
 
   render() {
@@ -91,20 +88,19 @@ class ProductDetailComponent extends Component {
     const totalPrice = this.calculateTotal();
 
     return (
-      <div className="product-modal-overlay">
-        <div className="product-modal-card">
-          <button className="btn-close-modal" onClick={onClose}>✕</button>
+      <AnimatedDialog variant="product" titleId="product-detail-title" onClose={onClose}>
+        {closeDialog => <>
+          <button type="button" className="btn-close-modal" onClick={closeDialog} aria-label="Đóng chi tiết món">✕</button>
 
           {/* Ảnh sản phẩm */}
-          <img 
-            src={product.image || 'https://via.placeholder.com/400'} 
-            alt={product.name} 
-            className="modal-product-img" 
-          />
+          <div className="product-image-frame product-detail-image">
+            {product.image && <img src={product.image} alt="" className="product-img"
+              onError={(event) => { event.currentTarget.hidden = true; }} />}
+          </div>
 
           {/* Thông tin món */}
           <div className="modal-product-info">
-            <h3>{product.name}</h3>
+            <h3 id="product-detail-title">{product.name}</h3>
             <span className="modal-product-price">
               {Number(product.price || 0).toLocaleString('vi-VN')}đ
             </span>
@@ -171,12 +167,12 @@ class ProductDetailComponent extends Component {
               <button className="btn-main-qty" onClick={() => this.handleQuantityChange('inc')}>+</button>
             </div>
 
-            <button className="btn-submit-cart" onClick={this.handleAddToCartSubmit}>
+            <button className="btn-submit-cart" onClick={() => this.handleAddToCartSubmit(closeDialog)}>
               Thêm món - {totalPrice.toLocaleString('vi-VN')}đ
             </button>
           </div>
-        </div>
-      </div>
+        </>}
+      </AnimatedDialog>
     );
   }
 }

@@ -49,10 +49,6 @@ class Main extends Component {
                   <div className="app-shell">
                     <Menu />
                     <main className="app-main">
-                      <header className="workspace-topbar">
-                        <div><span className="workspace-eyebrow">NHÀ HÀNG VĂN LANG</span><strong>Không gian vận hành</strong></div>
-                        <span className="workspace-live"><i /> Hệ thống đang hoạt động</span>
-                      </header>
                       <div className="workspace-content">
                     <Routes>
                       {role === 'admin' && (
@@ -90,6 +86,7 @@ class Main extends Component {
                     </Routes>
                       </div>
                     </main>
+                    <div className="workspace-footer" aria-hidden="true" />
                   </div>
               } />
             </>

@@ -1,4 +1,5 @@
 import React, { Component } from 'react';
+import AnimatedDialog from './AnimatedDialog';
 import '../css/ServiceModalComponent.css';
 
 class ServiceModalComponent extends Component {
@@ -6,30 +7,31 @@ class ServiceModalComponent extends Component {
     super(props);
     this.state = {
       requestType: 'Yêu cầu thanh toán', // Mặc định chọn yêu cầu thanh toán
-      customNote: ''
+      customNote: '',
+      isSubmitting: false
     };
   }
 
-  handleSubmit = () => {
+  handleSubmit = async (closeDialog) => {
     const { requestType, customNote } = this.state;
     const finalContent = requestType === 'Hỗ trợ khác' ? (customNote || 'Hỗ trợ khác') : requestType;
 
-    // Gửi thông tin yêu cầu về component cha hoặc gọi API thông báo nhân viên
-    if (this.props.onSubmitService) {
-      this.props.onSubmitService(finalContent);
-    }
+    this.setState({ isSubmitting: true });
+    const sent = await this.props.onSubmitService(finalContent);
+    if (sent) closeDialog();
+    else this.setState({ isSubmitting: false });
   }
 
   render() {
-    const { requestType, customNote } = this.state;
+    const { requestType, customNote, isSubmitting } = this.state;
     const { onClose } = this.props;
 
     return (
-      <div className="service-modal-overlay">
-        <div className="service-modal-card">
+      <AnimatedDialog variant="service" titleId="service-modal-title" onClose={onClose}>
+        {closeDialog => <>
           <div className="service-modal-header">
-            <h3>Gọi phục vụ</h3>
-            <button className="btn-close-service" onClick={onClose}>✕</button>
+            <h3 id="service-modal-title">Gọi phục vụ</h3>
+            <button type="button" className="btn-close-service" aria-label="Đóng" onClick={closeDialog}>✕</button>
           </div>
 
           <div className="service-options">
@@ -64,11 +66,11 @@ class ServiceModalComponent extends Component {
             />
           )}
 
-          <button className="btn-submit-service" onClick={this.handleSubmit}>
-            Gọi nhân viên
+          <button type="button" className="btn-submit-service" disabled={isSubmitting} onClick={() => this.handleSubmit(closeDialog)}>
+            {isSubmitting ? 'Đang gửi…' : 'Gọi nhân viên'}
           </button>
-        </div>
-      </div>
+        </>}
+      </AnimatedDialog>
     );
   }
 }

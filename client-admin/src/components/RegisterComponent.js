@@ -1,8 +1,7 @@
 import React, { Component } from 'react';
 import axios from 'axios';
 import { getTableContext, getTableEntryUrl } from '../utils/customerAppUrl';
-import '../css/RegisterComponent.css';
-import restaurantLogo from '../assets/LogoVanLang.png';
+import AuthLayout from './AuthLayout';
 
 class RegisterComponent extends Component {
   constructor(props) {
@@ -45,21 +44,19 @@ class RegisterComponent extends Component {
       .then((res) => {
         const result = res.data;
         if (result.success) {
-          // Hiển thị thông báo thành công đẹp mắt thay vì dùng alert()
-          this.setState({ 
-            successMessage: 'Đăng ký tài khoản thành công! Đang chuyển hướng về trang đăng nhập...' 
-          });
-          
-          // Tự động chuyển hướng sau 1.5 giây
-          setTimeout(() => {
-            window.location.assign(getTableEntryUrl(getTableContext()));
-          }, 1500);
+      this.setState({
+        successMessage: 'Đăng ký tài khoản thành công! Đang chuyển hướng về trang đăng nhập...'
+      });
+
+      setTimeout(() => {
+        window.location.assign(getTableEntryUrl(getTableContext()));
+      }, 1500);
         } else {
-          this.setState({ error: result.message || 'Đăng ký thất bại!' });
+      this.setState({ error: result.message || 'Đăng ký thất bại!' });
         }
       })
       .catch((err) => {
-        console.error("Lỗi đăng ký:", err);
+        console.error('Lỗi đăng ký:', err);
         this.setState({ error: 'Có lỗi xảy ra khi kết nối đến máy chủ!' });
       });
   };
@@ -69,74 +66,70 @@ class RegisterComponent extends Component {
     const loginUrl = getTableEntryUrl(getTableContext());
 
     return (
-      <div className="register-container">
-        <div className="register-header">
-          <img className="restaurant-wordmark" src={restaurantLogo} alt="Nhà hàng Văn Lang" />
-        </div>
+      <AuthLayout>
+        <h2>Đăng ký</h2>
 
-        <div className="register-card">
-          <h3>Đăng ký</h3>
+        {error && <div className="auth-message error" role="alert">{error}</div>}
+        {successMessage && <div className="auth-message success" role="status">{successMessage}</div>}
 
-          {/* Hiển thị thông báo lỗi nếu có */}
-          {error && <div className="alert-message error">{error}</div>}
-
-          {/* Hiển thị thông báo thành công tinh tế */}
-          {successMessage && <div className="alert-message success">{successMessage}</div>}
-
-          <form onSubmit={this.btnRegisterClick}>
-            <div className="input-group">
-              <input
-                type="text"
-                placeholder="Số điện thoại"
-                value={this.state.txtPhone}
-                onChange={(e) => this.setState({ txtPhone: e.target.value })}
-              />
-            </div>
-            <div className="input-group">
-              <input
-                type="text"
-                placeholder="Tên đăng nhập"
-                value={this.state.txtUsername}
-                onChange={(e) => this.setState({ txtUsername: e.target.value })}
-              />
-            </div>
-            <div className="input-group">
-              <input
-                type="password"
-                placeholder="Mật khẩu"
-                value={this.state.txtPassword}
-                onChange={(e) => this.setState({ txtPassword: e.target.value })}
-              />
-            </div>
-            <div className="input-group">
-              <input
-                type="password"
-                placeholder="Nhập lại mật khẩu"
-                value={this.state.txtConfirmPassword}
-                onChange={(e) => this.setState({ txtConfirmPassword: e.target.value })}
-              />
-            </div>
-            <div className="input-group">
-              <input
-                type="email"
-                placeholder="Email (không bắt buộc)"
-                value={this.state.txtEmail}
-                onChange={(e) => this.setState({ txtEmail: e.target.value })}
-              />
-            </div>
-            <button type="submit" className="btn-submit">Đăng ký</button>
-          </form>
-
-          <div className="switch-auth">
-            Đã có tài khoản? <a href={loginUrl}>Đăng nhập</a>
+        <form onSubmit={this.btnRegisterClick}>
+          <div className="input-group">
+            <input
+              type="tel"
+              autoComplete="tel"
+              aria-label="Số điện thoại"
+              placeholder="Số điện thoại"
+              value={this.state.txtPhone}
+              onChange={(e) => this.setState({ txtPhone: e.target.value })}
+            />
           </div>
-        </div>
+          <div className="input-group">
+            <input
+              type="text"
+              autoComplete="username"
+              aria-label="Tên đăng nhập"
+              placeholder="Tên đăng nhập"
+              value={this.state.txtUsername}
+              onChange={(e) => this.setState({ txtUsername: e.target.value })}
+            />
+          </div>
+          <div className="input-group">
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-label="Mật khẩu"
+              placeholder="Mật khẩu"
+              value={this.state.txtPassword}
+              onChange={(e) => this.setState({ txtPassword: e.target.value })}
+            />
+          </div>
+          <div className="input-group">
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-label="Nhập lại mật khẩu"
+              placeholder="Nhập lại mật khẩu"
+              value={this.state.txtConfirmPassword}
+              onChange={(e) => this.setState({ txtConfirmPassword: e.target.value })}
+            />
+          </div>
+          <div className="input-group">
+            <input
+              type="email"
+              autoComplete="email"
+              aria-label="Email (không bắt buộc)"
+              placeholder="Email (không bắt buộc)"
+              value={this.state.txtEmail}
+              onChange={(e) => this.setState({ txtEmail: e.target.value })}
+            />
+          </div>
+          <button type="submit" className="auth-submit">Đăng ký</button>
+        </form>
 
-        <div className="register-footer">
-          <div>Nhà hàng Văn Lang</div>
-          <div>© 2026</div>
+        <div className="switch-auth">
+          Đã có tài khoản? <a href={loginUrl}>Đăng nhập</a>
         </div>
-      </div>
+      </AuthLayout>
     );
   }
 }

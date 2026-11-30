@@ -196,7 +196,7 @@
 .report-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .report-chart-legend i { display: inline-block; width: 18px; height: 3px; border-radius: 3px; }
 .legend-revenue { background: #922536; }
-.legend-cost { background: #922536; }
+.legend-cost { background: var(--accent); }
 .legend-profit { background: #5b5152; }
 
 .report-chart-scroll {

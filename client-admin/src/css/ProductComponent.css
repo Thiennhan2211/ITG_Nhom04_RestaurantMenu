@@ -100,7 +100,7 @@
   border-radius: 10px;
   background-color: #FAFAFA;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease);
   min-height: 90px;
   display: flex;
   align-items: center;

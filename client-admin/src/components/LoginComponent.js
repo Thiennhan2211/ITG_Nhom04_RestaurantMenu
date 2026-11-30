@@ -3,7 +3,7 @@ import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import MyContext from '../contexts/MyContext';
 import { getCustomerAppUrl, getTableContext } from '../utils/customerAppUrl';
-import '../css/LoginComponent.css';
+import AuthLayout from './AuthLayout';
 
 const roleHome = {
   admin: '/admin/report',
@@ -92,28 +92,22 @@ function Login() {
   const registerUrl = tableNumber ? `/admin/register?table=${tableNumber}` : '/admin/register';
 
   return (
-    <div className="login-container">
-      {/* Header thương hiệu nhà hàng */}
-      <div className="login-header">
-        <h2>Nhà hàng Văn Lang</h2>
-      </div>
-
-      {/* Card chứa form đăng nhập */}
-      <div className="login-card">
-        <div className="login-mode-switch" role="tablist" aria-label="Chọn cách vào thực đơn">
-          <button type="button" className={loginMode === 'account' ? 'active' : ''} onClick={() => { setLoginMode('account'); setError(''); }}>
+    <AuthLayout>
+        <div className="login-mode-switch" role="group" aria-label="Chọn cách vào thực đơn">
+          <button type="button" aria-pressed={loginMode === 'account'} onClick={() => { setLoginMode('account'); setError(''); }}>
             Đăng nhập
           </button>
-          <button type="button" className={loginMode === 'guest' ? 'active' : ''} onClick={() => { setLoginMode('guest'); setError(''); }}>
+          <button type="button" aria-pressed={loginMode === 'guest'} onClick={() => { setLoginMode('guest'); setError(''); }}>
             Khách
           </button>
         </div>
-        <h3>{loginMode === 'guest' ? 'Tiếp tục với tư cách khách' : 'Đăng nhập'}</h3>
+        <h2>{loginMode === 'guest' ? 'Tiếp tục với tư cách khách' : 'Đăng nhập'}</h2>
         {loginMode === 'account' ? <form onSubmit={handleSubmit}>
           <div className="input-group">
             <input
               type="text"
               autoComplete="username"
+              aria-label="Tên đăng nhập hoặc số điện thoại"
               placeholder="Tên đăng nhập hoặc số điện thoại"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -123,45 +117,40 @@ function Login() {
             <input
               type="password"
               autoComplete="current-password"
+              aria-label="Mật khẩu"
               placeholder="Mật khẩu"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
           </div>
 
-          {error && <p role="alert" style={{ color: '#b42318', fontSize: '13px', marginBottom: '10px' }}>{error}</p>}
+          {error && <p role="alert" className="auth-message error">{error}</p>}
 
-          <button type="submit" disabled={isSubmitting} className="btn-submit">
-            {isSubmitting ? 'ĐĂNG NHẬP…' : 'Đăng Nhập'}
+          <button type="submit" disabled={isSubmitting} className="auth-submit">
+            {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
           </button>
         </form> : <form onSubmit={handleGuestContinue}>
           <div className="input-group">
             <input
               type="text"
               autoComplete="name"
+              aria-label="Tên của bạn"
               placeholder="Tên của bạn"
               value={guestName}
               maxLength="100"
               onChange={(event) => setGuestName(event.target.value)}
             />
           </div>
-          {error && <p role="alert" style={{ color: '#b42318', fontSize: '13px', marginBottom: '10px' }}>{error}</p>}
-          <button type="submit" disabled={isSubmitting} className="btn-submit">
-            {isSubmitting ? 'ĐANG KẾT NỐI...' : 'Vào thực đơn'}
+          {error && <p role="alert" className="auth-message error">{error}</p>}
+          <button type="submit" disabled={isSubmitting} className="auth-submit">
+            {isSubmitting ? 'Đang kết nối…' : 'Vào thực đơn'}
           </button>
         </form>}
 
         {loginMode === 'account' && <div className="switch-auth">
           Bạn chưa có tài khoản? <Link to={registerUrl}>Đăng ký</Link>
         </div>}
-      </div>
-
-      {/* Footer */}
-      <div className="login-footer">
-        <div>Nhà hàng Văn Lang</div>
-        <div>© 2026</div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }
 

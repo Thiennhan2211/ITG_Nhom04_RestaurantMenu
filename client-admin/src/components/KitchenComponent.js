@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import axios from 'axios';
 import '../css/KitchenComponent.css';
 import ToastNotificationComponent from './ToastNotificationComponent';
+import AnimatedList, { listExitDuration, prefersReducedMotion } from './AnimatedList';
 
 const formatDrinkOptions = (options) => {
   if (!options) return '';
@@ -22,183 +23,174 @@ const formatAverageTime = (minutes) => {
   return remainingMinutes ? `${hours} Giờ ${remainingMinutes} Phút` : `${hours} Giờ`;
 };
 
+const isCooking = ({ status }) => status === 'COOKING' || status === 'APPROVED';
+const countItems = (items) => (items || []).reduce((total, item) => total + Number(item.quantity || 1), 0);
+
+const toTicket = (order, now) => {
+  const parsedTime = new Date(order.cdate || now).getTime();
+  const createdAt = Number.isFinite(parsedTime) ? parsedTime : now;
+  const ageMinutes = Math.max(0, Math.floor((now - createdAt) / 60000));
+  return {
+    id: order._id,
+    tableName: formatTableName(order.tableNo || order.table),
+    status: isCooking(order) ? 'COOKING' : 'PENDING',
+    createdAt,
+    ageMinutes,
+    isOverdue: ageMinutes >= 15,
+    items: order.items?.length ? order.items.map(item => ({
+      name: item.product?.name || item.name || 'Món ăn',
+      quantity: item.quantity || 1,
+      note: [
+        item.note,
+        ...Object.entries(item.selectedToppings || {}).map(([name, quantity]) => `${name} x${quantity}`),
+        formatDrinkOptions(item.drinkOptions)
+      ].filter(Boolean).join(' · ')
+    })) : [{ name: 'Món ăn từ khách hàng', quantity: 1, note: '' }]
+  };
+};
+
+const getKitchenBoard = (orders, ticketActions, now) => {
+  const activeTickets = orders.filter(order => order.status === 'PENDING' || isCooking(order))
+    .map(order => toTicket(order, now));
+  const activeIds = new Set(activeTickets.map(ticket => ticket.id));
+  const retainedTickets = Object.values(ticketActions).flatMap(({ ticket }) =>
+    ticket && !activeIds.has(ticket.id) ? [ticket] : []
+  );
+  const pendingTickets = [...activeTickets, ...retainedTickets].sort((a, b) => a.createdAt - b.createdAt);
+
+  const completedOrders = orders.filter(order => order.status === 'COMPLETED');
+  const recentCompleted = completedOrders
+    .map(order => ({ order, finishedAt: new Date(order.completedAt || order.cdate || now) }))
+    .filter(({ finishedAt }) => finishedAt.getTime() >= now - 2 * 60 * 60 * 1000)
+    .sort((a, b) => b.finishedAt - a.finishedAt);
+  const completedItems = recentCompleted.flatMap(({ order, finishedAt }) => {
+    const time = finishedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const table = formatTableName(order.tableNo || order.table);
+    return (order.items || []).map((item, index) => ({
+      id: `${order._id}-${index}`,
+      name: `${table} - ${item.product?.name || item.name || 'Món ăn'}`,
+      detail: `Số lượng: x${item.quantity || 1} • Xong lúc ${time}`
+    }));
+  });
+
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return {
+    pendingTickets,
+    completedItems,
+    pendingCount: activeTickets.filter(ticket => ticket.status === 'PENDING').length,
+    cookingCount: activeTickets.filter(isCooking).reduce((sum, ticket) => sum + countItems(ticket.items), 0),
+    todayDoneCount: completedOrders.filter(order => new Date(order.completedAt || order.cdate || 0) >= today)
+      .reduce((sum, order) => sum + countItems(order.items), 0)
+  };
+};
+
 class KitchenComponent extends Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      pendingTickets: [],
-      completedItems: [],
-      toast: null,
-      stats: {
-        pendingCount: 0,
-        cookingCount: 0,
-        todayDoneCount: 0,
-        avgTime: 'Chưa có'
-      }
-    };
-  }
+  state = {
+    orders: [],
+    updatedAt: Date.now(),
+    averageMinutes: null,
+    ticketActions: {},
+    toast: null
+  };
+
+  completionTimers = new Map();
+  ordersFetchId = 0;
+  latestOrdersFetchId = 0;
 
   componentDidMount() {
+    this.mounted = true;
     this.fetchRealKitchenData();
-    // Tự động làm mới dữ liệu bếp mỗi 4 giây (Real-time polling)
-    this.timerID = setInterval(() => this.fetchRealKitchenData(), 4000);
+    this.timerID = setInterval(this.fetchRealKitchenData, 4000);
   }
 
   componentWillUnmount() {
+    this.mounted = false;
+    this.latestOrdersFetchId = this.ordersFetchId;
     clearInterval(this.timerID);
     clearTimeout(this.toastTimer);
+    this.completionTimers.forEach(timer => clearTimeout(timer));
+    this.completionTimers.clear();
   }
+
+  apiConfig = () => ({ headers: { 'x-access-token': localStorage.getItem('token') } });
 
   showToast = (message, type = 'success') => {
     clearTimeout(this.toastTimer);
     this.setState({ toast: { message, type } });
     this.toastTimer = setTimeout(() => this.setState({ toast: null }), 3500);
-  }
+  };
 
-  // Gọi API lấy dữ liệu thực tế từ MongoDB
   fetchRealKitchenData = () => {
-    const token = localStorage.getItem('token');
-    const headers = { 'x-access-token': token };
-    axios.get('/api/admin/orders/kitchen-average', { headers })
+    const fetchId = ++this.ordersFetchId;
+    axios.get('/api/admin/orders/kitchen-average', this.apiConfig())
       .then(({ data }) => {
-        this.setState(previous => ({
-          stats: { ...previous.stats, avgTime: formatAverageTime(data?.averageMinutes) }
-        }));
+        if (this.mounted) this.setState({ averageMinutes: data?.averageMinutes ?? null });
       })
-      .catch(err => console.error('Lỗi tải thời gian hoàn thành trung bình:', err));
+      .catch(error => console.error('Lỗi tải thời gian hoàn thành trung bình:', error));
 
-    axios.get('/api/admin/orders', {
-      headers
-    })
-    .then((res) => {
-      if (Array.isArray(res.data)) {
-        const allOrders = res.data.map(order => ({
-          ...order,
-          table: order.tableNo || order.table
-        }));
+    axios.get('/api/admin/orders', this.apiConfig())
+      .then(({ data }) => {
+        if (!this.mounted || fetchId <= this.latestOrdersFetchId || !Array.isArray(data)) return;
+        this.latestOrdersFetchId = fetchId;
+        this.setState({ orders: data, updatedAt: Date.now() });
+      })
+      .catch(error => console.error('Lỗi tải dữ liệu bếp:', error));
+  };
 
-        // Bếp là nơi duy nhất nhận đơn và chuyển đơn sang trạng thái chế biến.
-        const activeOrders = allOrders.filter(o => ['PENDING', 'COOKING', 'APPROVED'].includes(o.status));
-        
-        const now = Date.now();
-        const pendingTickets = activeOrders.map((order) => {
-          const parsedCreatedTime = new Date(order.cdate || now).getTime();
-          const createdAt = Number.isFinite(parsedCreatedTime) ? parsedCreatedTime : now;
-          const ageMinutes = Math.max(0, Math.floor((now - createdAt) / 60000));
-          const isOverdue = ageMinutes >= 15;
+  clearTicketAction = (id) => {
+    this.completionTimers.delete(id);
+    this.setState(({ ticketActions }) => {
+      const actions = { ...ticketActions };
+      delete actions[id];
+      return { ticketActions: actions };
+    });
+  };
 
-          return {
-            id: order._id,
-            tableName: formatTableName(order.table),
-            status: ['COOKING', 'APPROVED'].includes(order.status) ? 'COOKING' : 'PENDING',
-            timeAgo: `${Math.max(1, ageMinutes)} phút trước`,
-            ageMinutes,
-            createdAt,
-            isOverdue,
-            urgency: isOverdue ? 'urgent' : 'normal',
-            items: order.items && order.items.length > 0 
-              ? order.items.map(i => ({
-                  name: i.product?.name || i.name || 'Món ăn',
-                  quantity: i.quantity || 1,
-                  note: [
-                    i.note,
-                    ...Object.entries(i.selectedToppings || {}).map(([name, quantity]) => `${name} x${quantity}`),
-                    formatDrinkOptions(i.drinkOptions)
-                  ].filter(Boolean).join(' · ')
-                }))
-              : [{ name: 'Món ăn từ khách hàng', quantity: 1, note: '' }]
-          };
-        }).sort((a, b) => {
-          if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
-          if (a.isOverdue) return b.ageMinutes - a.ageMinutes;
-          return a.createdAt - b.createdAt;
-        });
+  updateTicket = async (ticket) => {
+    const { id } = ticket;
+    if (this.state.ticketActions[id]) return;
+    const completing = ticket.status === 'COOKING';
+    const status = completing ? 'COMPLETED' : 'COOKING';
+    this.setState(({ ticketActions }) => ({
+      ticketActions: { ...ticketActions, [id]: { phase: 'saving', ticket } }
+    }));
 
-        // 2. Lọc các đơn hàng đã hoàn thành (COMPLETED) trong ngày để đưa vào cột "Món Vừa Ra Bếp"
-        const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
-        const completedOrders = allOrders
-          .filter(order => order.status === 'COMPLETED')
-          .map(order => ({
-            ...order,
-            finishedAt: new Date(order.completedAt || order.cdate || Date.now())
-          }))
-          .filter(order => !Number.isNaN(order.finishedAt.getTime()) && order.finishedAt.getTime() >= twoHoursAgo)
-          .sort((a, b) => b.finishedAt - a.finishedAt);
-        const completedItems = [];
-        
-        completedOrders.forEach((ord) => {
-          if (ord.items) {
-            ord.items.forEach((it, itemIndex) => {
-              const doneTime = ord.finishedAt;
-              const timeStr = doneTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-              completedItems.push({
-                id: `${ord._id}-${itemIndex}`,
-                name: `${formatTableName(ord.table)} - ${it.product?.name || it.name || 'Món ăn'}`,
-                detail: `Số lượng: x${it.quantity || 1} • Xong lúc ${timeStr}`
-              });
-            });
-          }
-        });
-
-        // 3. Tính toán thống kê
-        const pendingCount = pendingTickets.filter(ticket => ticket.status === 'PENDING').length;
-        const cookingCount = pendingTickets
-          .filter(ticket => ticket.status === 'COOKING')
-          .reduce((total, ticket) => total + ticket.items.reduce((sum, item) => sum + Number(item.quantity || 1), 0), 0);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const todayDoneCount = allOrders
-          .filter(order => order.status === 'COMPLETED' && new Date(order.completedAt || order.cdate || 0) >= today)
-          .reduce((total, order) => total + (order.items || []).reduce((sum, item) => sum + Number(item.quantity || 1), 0), 0);
-
-        this.setState(previous => ({
-          pendingTickets,
-          completedItems,
-          stats: {
-            ...previous.stats,
-            pendingCount,
-            cookingCount,
-            todayDoneCount
-          }
-        }));
-      }
-    })
-    .catch(err => console.error("Lỗi tải dữ liệu bếp thật:", err));
-  }
-
-  // Xử lý khi bếp bấm "Hoàn thành & Chuyển Phục Vụ"
-  handleCompleteTicket = async (orderId) => {
-    const token = localStorage.getItem('token');
     try {
-      const response = await axios.put(`/api/admin/orders/status/${orderId}`, { status: 'COMPLETED' }, {
-        headers: { 'x-access-token': token }
+      const { data } = await axios.put(`/api/admin/orders/status/${id}`, { status }, this.apiConfig());
+      if (!this.mounted) return;
+      this.latestOrdersFetchId = this.ordersFetchId;
+      const updatedAt = Date.now();
+      const animateCompletion = completing && !prefersReducedMotion();
+      const changes = completing ? { status, completedAt: data?.completedAt || new Date(updatedAt).toISOString() } : { status };
+      this.setState(({ orders, ticketActions }) => {
+        const actions = { ...ticketActions };
+        if (animateCompletion) actions[id] = { phase: 'resolved', ticket };
+        else delete actions[id];
+        return {
+          orders: orders.map(order => order._id === id && order.status !== 'COMPLETED' ? { ...order, ...changes } : order),
+          ticketActions: actions,
+          updatedAt
+        };
+      }, () => {
+        if (animateCompletion) {
+          this.completionTimers.set(id, setTimeout(() => this.clearTicketAction(id), listExitDuration));
+        }
       });
-      if (response.data) {
-        this.showToast('Đơn đã hoàn thành và được chuyển đến nhân viên phục vụ.');
-        this.fetchRealKitchenData();
-      }
+      this.showToast(completing ? 'Đơn đã hoàn thành.' : 'Bếp đã nhận đơn và bắt đầu chế biến.');
+      this.fetchRealKitchenData();
     } catch (error) {
-      this.showToast(error.response?.data?.message || 'Không thể cập nhật đơn hàng. Vui lòng thử lại.', 'error');
+      if (!this.mounted) return;
+      this.clearTicketAction(id);
+      this.showToast(error.response?.data?.message || (completing ? 'Không thể hoàn thành đơn.' : 'Không thể nhận đơn.'), 'error');
+      if ([404, 409].includes(error.response?.status)) this.fetchRealKitchenData();
     }
-  }
-
-  handleStartTicket = async (orderId) => {
-    const token = localStorage.getItem('token');
-    try {
-      const response = await axios.put(`/api/admin/orders/status/${orderId}`, { status: 'COOKING' }, {
-        headers: { 'x-access-token': token }
-      });
-      if (response.data) {
-        this.showToast('Bếp đã nhận đơn và bắt đầu chế biến.');
-        this.fetchRealKitchenData();
-      }
-    } catch (error) {
-      this.showToast(error.response?.data?.message || 'Không thể nhận đơn. Vui lòng thử lại.', 'error');
-    }
-  }
+  };
 
   render() {
-    const { pendingTickets, completedItems, stats, toast } = this.state;
+    const { orders, ticketActions, updatedAt, averageMinutes, toast } = this.state;
+    const { pendingTickets, completedItems, pendingCount, cookingCount, todayDoneCount } =
+      getKitchenBoard(orders, ticketActions, updatedAt);
 
     return (
       <div className="kitchen-container">
@@ -208,19 +200,19 @@ class KitchenComponent extends Component {
         <div className="kitchen-stats">
           <div className="k-stat-card">
             <div className="k-stat-label">Đơn chờ bếp nhận</div>
-            <div className="k-stat-value highlight">{stats.pendingCount} Phiếu</div>
+            <div className="k-stat-value highlight">{pendingCount} Phiếu</div>
           </div>
           <div className="k-stat-card">
             <div className="k-stat-label">Món đang chế biến</div>
-            <div className="k-stat-value">{stats.cookingCount} Món</div>
+            <div className="k-stat-value">{cookingCount} Món</div>
           </div>
           <div className="k-stat-card">
             <div className="k-stat-label">Đã xong trong ngày</div>
-            <div className="k-stat-value">{stats.todayDoneCount} Món</div>
+            <div className="k-stat-value">{todayDoneCount} Món</div>
           </div>
           <div className="k-stat-card">
             <div className="k-stat-label">Thời gian trung bình</div>
-            <div className="k-stat-value">{stats.avgTime}</div>
+            <div className="k-stat-value">{formatAverageTime(averageMinutes)}</div>
           </div>
         </div>
 
@@ -233,39 +225,42 @@ class KitchenComponent extends Component {
               <span className="sub-note">Dữ liệu thực tế từ khách hàng quét mã</span>
             </div>
 
-            <div className="ticket-grid">
-              {pendingTickets.length > 0 ? pendingTickets.map((ticket) => (
-                <div key={ticket.id} className={`ticket-card${ticket.isOverdue ? ' overdue' : ''}`}>
-                  <div>
-                    <div className="ticket-header">
-                      <span className="table-title">{ticket.tableName}</span>
-                      <span className={`time-badge ${ticket.urgency}`}>{ticket.timeAgo}</span>
-                    </div>
-                    <div className={`kitchen-ticket-status ${ticket.status === 'PENDING' ? 'waiting' : 'in-progress'}`}>
-                      {ticket.status === 'PENDING' ? 'Chờ bếp nhận' : 'Đang chế biến'}
+            <AnimatedList className="ticket-grid">
+              {pendingTickets.length > 0 ? pendingTickets.map(ticket => {
+                const action = ticketActions[ticket.id]?.phase;
+                const waiting = ticket.status === 'PENDING';
+                return (
+                  <article key={ticket.id} className={`ticket-card${ticket.isOverdue && action !== 'resolved' ? ' overdue' : ''}`}
+                    aria-label={ticket.tableName} data-action={action}>
+                    <div>
+                      <div className="ticket-header">
+                        <span className="table-title">{ticket.tableName}</span>
+                        <span className={`time-badge ${ticket.isOverdue ? 'urgent' : 'normal'}`}>{Math.max(1, ticket.ageMinutes)} phút trước</span>
+                      </div>
+                      <div className={`kitchen-ticket-status ${action === 'resolved' ? 'done' : waiting ? 'waiting' : 'in-progress'}`}
+                        key={action === 'resolved' ? action : ticket.status}>
+                        {action === 'resolved' ? 'Đã hoàn thành' : waiting ? 'Chờ bếp nhận' : 'Đang chế biến'}
+                      </div>
+
+                      <div className="item-list">
+                        {ticket.items.map((item, idx) => (
+                          <div key={idx} className="order-item-row">
+                            <span><b>x{item.quantity}</b> {item.name}</span>
+                            {item.note && <span className="item-note">({item.note})</span>}
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="item-list">
-                      {ticket.items.map((item, idx) => (
-                        <div key={idx} className="order-item-row">
-                          <span><b>x{item.quantity}</b> {item.name}</span>
-                          {item.note && <span className="item-note">({item.note})</span>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <button
-                    className="btn-complete"
-                    onClick={() => ticket.status === 'PENDING'
-                      ? this.handleStartTicket(ticket.id)
-                      : this.handleCompleteTicket(ticket.id)}
-                  >
-                    {ticket.status === 'PENDING' ? 'Nhận đơn · Bắt đầu chế biến' : 'Hoàn thành món'}
-                  </button>
-                </div>
-              )) : <div className="no-data">Hiện không có phiếu gọi món nào đang chờ trong hệ thống.</div>}
-            </div>
+                    <button type="button" className="btn-complete" disabled={Boolean(action)} onClick={() => this.updateTicket(ticket)}>
+                      {action === 'saving' && <span className="action-spinner" aria-hidden="true" />}
+                      {action === 'resolved' && <span aria-hidden="true">✓</span>}
+                      {action === 'saving' ? 'Đang cập nhật…' : action === 'resolved' ? 'Hoàn tất' : waiting ? 'Nhận đơn · Bắt đầu chế biến' : 'Hoàn thành món'}
+                    </button>
+                  </article>
+                );
+              }) : <div className="no-data" key="empty">Hiện không có phiếu gọi món nào đang chờ trong hệ thống.</div>}
+            </AnimatedList>
           </div>
 
           {/* Cột phải: Món vừa ra bếp từ DB */}
@@ -274,17 +269,17 @@ class KitchenComponent extends Component {
               <span>Món Vừa Ra Bếp · 2 Giờ Gần Nhất</span>
             </div>
 
-            <div className="history-list">
+            <AnimatedList className="history-list">
               {completedItems.length > 0 ? completedItems.map((item) => (
                 <div key={item.id} className="history-card">
                   <div className="history-info">
                     <div className="item-name">{item.name}</div>
                     <div className="item-detail">{item.detail}</div>
                   </div>
-                  <span className="status-badge-done">Đã Ra Bàn</span>
+                  <span className="status-badge-done">Sẵn sàng phục vụ</span>
                 </div>
-              )) : <div className="no-data">Chưa có món nào hoàn thành gần đây.</div>}
-            </div>
+              )) : <div className="no-data" key="empty">Chưa có món nào hoàn thành gần đây.</div>}
+            </AnimatedList>
           </div>
         </div>
         <ToastNotificationComponent

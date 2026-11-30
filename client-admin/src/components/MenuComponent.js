@@ -1,8 +1,7 @@
-import React, { Component } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import MyContext from '../contexts/MyContext';
 import '../css/MenuComponent.css';
-import restaurantLogo from '../assets/LogoVanLang.png';
 
 const roleLabels = {
   admin: 'Quản trị viên',
@@ -30,36 +29,72 @@ const receptionistLinks = [
   ['/admin/reception/customers', 'Tài khoản khách', '♙']
 ];
 
-class Menu extends Component {
-  static contextType = MyContext;
+function Menu() {
+  const { role, username, signOut } = useContext(MyContext);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const toggleRef = useRef(null);
+  const closeRef = useRef(null);
+  const links = role === 'admin' ? adminLinks : role === 'kitchen' ? kitchenLinks : role === 'receptionist' ? receptionistLinks : [];
 
-  constructor(props) {
-    super(props);
-    this.state = { mobileOpen: false, collapsedAfterClick: false };
-  }
+  useEffect(() => {
+    if (mobileOpen) closeRef.current?.focus({ preventScroll: true });
+  }, [mobileOpen]);
 
-  render() {
-    const { role, username, signOut } = this.context;
-    const { mobileOpen, collapsedAfterClick } = this.state;
-    const links = role === 'admin' ? adminLinks : role === 'kitchen' ? kitchenLinks : role === 'receptionist' ? receptionistLinks : [];
-    const navClasses = ['admin-navbar', mobileOpen && 'mobile-open', collapsedAfterClick && 'collapsed-after-navigation'].filter(Boolean).join(' ');
+  const closeMenu = () => {
+    if (mobileOpen) {
+      setMobileOpen(false);
+      toggleRef.current?.focus({ preventScroll: true });
+    }
+  };
 
-    return (
-      <aside className={navClasses} onMouseLeave={() => this.setState({ collapsedAfterClick: false })}>
-        <div className="admin-navbar-brand">
-          <img className="brand-mark" src={restaurantLogo} alt="" />
-          <span><strong>Văn Lang</strong><small>NHÀ HÀNG · QUẢN LÝ</small></span>
-        </div>
+  const handleDrawerKey = (event) => {
+    if (!mobileOpen || !closeRef.current?.getClientRects().length) return;
+    if (event.key === 'Escape') closeMenu();
+    if (event.key !== 'Tab') return;
+    const buttons = event.currentTarget.querySelectorAll('a, button');
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
+
+  return (
+    <div className={`workspace-navigation ${mobileOpen ? 'mobile-open' : ''}`}>
+      <header className="workspace-mobile-bar">
         <button
+          ref={toggleRef}
           className="nav-reveal-toggle"
           type="button"
-          aria-label={mobileOpen ? 'Thu gọn điều hướng' : 'Mở điều hướng'}
+          aria-label="Mở điều hướng"
           aria-expanded={mobileOpen}
-          onClick={() => this.setState(({ mobileOpen: isOpen }) => ({ mobileOpen: !isOpen }))}
+          aria-controls="workspace-sidebar"
+          onClick={() => setMobileOpen(true)}
         >
-          <span aria-hidden="true">{mobileOpen ? '×' : '☰'}</span>
+          <span aria-hidden="true">☰</span>
         </button>
-        <div className="sidebar-section-label">KHÔNG GIAN LÀM VIỆC</div>
+        <span className="restaurant-symbol" aria-hidden="true" />
+        <strong>Nhà hàng Văn Lang</strong>
+      </header>
+      <div className="nav-scrim" aria-hidden="true" onClick={closeMenu} />
+      <aside id="workspace-sidebar" className="admin-navbar" aria-label="Điều hướng nhân viên" onKeyDown={handleDrawerKey}>
+        <div className="admin-navbar-brand">
+          <span className="restaurant-symbol" aria-hidden="true" />
+          <strong className="nav-label">Nhà hàng Văn Lang</strong>
+        </div>
+        <button
+          ref={closeRef}
+          className="nav-close-toggle"
+          type="button"
+          aria-label="Đóng điều hướng"
+          onClick={closeMenu}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
         <nav className="admin-navbar-links" aria-label="Điều hướng chính">
           {links.map(([path, label, icon]) => (
             <NavLink
@@ -68,28 +103,25 @@ class Menu extends Component {
               title={label}
               aria-label={label}
               end={path === '/admin/kitchen' || path === '/admin/reception'}
-              onClick={(event) => {
-                const pointerNavigation = event.detail > 0;
-                this.setState({
-                  mobileOpen: false,
-                  collapsedAfterClick: pointerNavigation && window.matchMedia('(hover: hover) and (min-width: 621px)').matches
-                });
-                if (pointerNavigation) event.currentTarget.blur();
-              }}
+              onClick={closeMenu}
               className={({ isActive }) => isActive ? 'admin-nav-item active' : 'admin-nav-item'}
             >
-              <span className="nav-icon" aria-hidden="true">{icon}</span><span>{label}</span>
+              <span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>
             </NavLink>
           ))}
         </nav>
         <div className="admin-navbar-user">
-          <span className="user-avatar">{(username || 'U').slice(0, 1).toUpperCase()}</span>
-          <span className="user-details"><b>{username || 'Người dùng'}</b><small>{roleLabels[role] || 'Tài khoản'}</small></span>
-          <button className="btn-logout" onClick={signOut} type="button" aria-label="Đăng xuất" title="Đăng xuất">↗</button>
+          <div className="user-profile">
+            <span className="user-avatar" aria-hidden="true">{(username || 'U').slice(0, 1).toUpperCase()}</span>
+            <span className="user-details nav-label"><b>{username || 'Người dùng'}</b><small>{roleLabels[role] || 'Tài khoản'}</small></span>
+          </div>
+          <button className="btn-logout" onClick={signOut} type="button" aria-label="Đăng xuất" title="Đăng xuất">
+            <span className="nav-icon" aria-hidden="true">↪</span><span className="nav-label">Đăng xuất</span>
+          </button>
         </div>
       </aside>
-    );
-  }
+    </div>
+  );
 }
 
 export default Menu;

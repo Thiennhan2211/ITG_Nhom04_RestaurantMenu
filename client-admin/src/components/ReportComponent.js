@@ -359,7 +359,7 @@ class ReportComponent extends Component {
               <svg viewBox={`0 0 ${chartWidth} 190`} style={{ width: `${chartWidth}px`, height: '190px' }} role="img" aria-label="Biểu đồ doanh thu, giá vốn và lợi nhuận theo ngày">
                 <line x1="0" y1="90" x2={chartWidth} y2="90" stroke="#f8ecee" strokeDasharray="4 5" />
                 <polyline fill="none" stroke="#922536" strokeWidth="3" points={revenuePoints} />
-                <polyline fill="none" stroke="#922536" strokeWidth="3" points={costPoints} />
+                <polyline fill="none" stroke="var(--accent)" strokeWidth="3" points={costPoints} />
                 <polyline fill="none" stroke="#5b5152" strokeWidth="3" points={profitPoints} />
                 {safeChartData.map((item, index) => {
                   const x = 38 + (safeChartData.length === 1 ? (chartWidth - 76) / 2 : (index / (safeChartData.length - 1)) * (chartWidth - 76));
@@ -369,7 +369,7 @@ class ReportComponent extends Component {
                   return (
                     <g key={item._id || index}>
                       <circle cx={x} cy={revenueY} r="4" fill="#922536" />
-                      <circle cx={x} cy={costY} r="4" fill="#922536" />
+                      <circle cx={x} cy={costY} r="4" fill="var(--accent)" />
                       <circle cx={x} cy={profitY} r="4" fill="#5b5152" />
                       <text x={x} y="183" fontSize="11" textAnchor="middle" fill="#666">{item._id}</text>
                     </g>

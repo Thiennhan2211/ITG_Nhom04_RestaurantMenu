@@ -16,6 +16,21 @@ const isDrinkProduct = (product) => {
   const categoryName = String(product.category?.name || '').toLowerCase();
   return ['uống', 'nước', 'drink', 'beverage'].some(keyword => categoryName.includes(keyword));
 };
+const priceToppings = (selectedToppings, toppings) => {
+  const configuredToppings = new Map((toppings || []).map(topping => [topping.name, topping]));
+  const quantities = [];
+  let toppingTotal = 0;
+  let toppingCostTotal = 0;
+  for (const [name, rawQuantity] of Object.entries(selectedToppings)) {
+    const quantity = Number(rawQuantity);
+    const topping = configuredToppings.get(name);
+    if (!topping || !Number.isSafeInteger(quantity) || quantity < 1) return null;
+    quantities.push([name, quantity]);
+    toppingTotal += Number(topping.price) * quantity;
+    toppingCostTotal += Number(topping.costPrice || 0) * quantity;
+  }
+  return { selectedToppings: Object.fromEntries(quantities), toppingTotal, toppingCostTotal };
+};
 const getVietnamMonthRange = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: 'numeric'
@@ -212,7 +227,7 @@ router.post('/login', async (req, res) => {
     }
 
     const usernamePattern = new RegExp(`^${escapeRegex(username)}$`, 'i');
-    const adminUser = await Admin.findOne({ username: usernamePattern, password });
+    const adminUser = await Admin.findOne({ username: usernamePattern, password, active: { $ne: 0 } });
     let foundUser = adminUser;
     let assignedRole = adminUser ? normalizeAccountRole(adminUser.role || 'admin') : null;
 
@@ -371,8 +386,8 @@ router.post('/orders', JwtUtil.requireRole('customer'), async (req, res) => {
 
     const productIds = [];
     for (const item of requestedItems) {
-      const quantity = Number(item.quantity);
-      if (!mongoose.Types.ObjectId.isValid(item.product) || !Number.isInteger(quantity) || quantity < 1) {
+      const quantity = Number(item?.quantity);
+      if (!mongoose.Types.ObjectId.isValid(item?.product) || !Number.isSafeInteger(quantity) || quantity < 1) {
         return res.status(400).json({ success: false, message: 'Thông tin món ăn hoặc số lượng không hợp lệ.' });
       }
       productIds.push(item.product);
@@ -403,23 +418,9 @@ router.post('/orders', JwtUtil.requireRole('customer'), async (req, res) => {
         return res.status(400).json({ success: false, message: 'Tuỳ chọn đá và đường chỉ dành cho đồ uống.' });
       }
 
-      let toppingsTotal = 0;
-      let toppingCostTotal = 0;
-      const normalizedToppings = {};
-      const configuredToppings = new Map((product.toppings || []).map(topping => [topping.name, {
-        price: Number(topping.price),
-        costPrice: Number(topping.costPrice || 0)
-      }]));
-
-      for (const [name, rawQuantity] of Object.entries(selectedToppings)) {
-        const toppingQuantity = Number(rawQuantity);
-        if (!configuredToppings.has(name) || !Number.isInteger(toppingQuantity) || toppingQuantity < 1) {
-          return res.status(400).json({ success: false, message: 'Thông tin món thêm không hợp lệ.' });
-        }
-        normalizedToppings[name] = toppingQuantity;
-        const topping = configuredToppings.get(name);
-        toppingsTotal += topping.price * toppingQuantity;
-        toppingCostTotal += topping.costPrice * toppingQuantity;
+      const pricedToppings = priceToppings(selectedToppings, product.toppings);
+      if (!pricedToppings) {
+        return res.status(400).json({ success: false, message: 'Thông tin món thêm không hợp lệ.' });
       }
 
       let drinkOptions = null;
@@ -432,7 +433,7 @@ router.post('/orders', JwtUtil.requireRole('customer'), async (req, res) => {
         drinkOptions = { ice, sugar };
       }
 
-      const lineTotal = (Number(product.price) + toppingsTotal) * quantity;
+      const lineTotal = (Number(product.price) + pricedToppings.toppingTotal) * quantity;
       subtotal += lineTotal;
       orderItems.push({
         product: product._id,
@@ -440,9 +441,7 @@ router.post('/orders', JwtUtil.requireRole('customer'), async (req, res) => {
         price: product.price,
         costPrice: Number(product.costPrice || 0),
         note: String(item.note || '').trim(),
-        selectedToppings: normalizedToppings,
-        toppingTotal: toppingsTotal,
-        toppingCostTotal,
+        ...pricedToppings,
         drinkOptions
       });
     }
@@ -640,8 +639,8 @@ router.put('/orders/status/:id', JwtUtil.requireRole('kitchen'), async (req, res
   const update = { $set: { status } };
   if (status === 'COMPLETED' && previous.status !== 'COMPLETED') update.$set.completedAt = new Date();
   if (status !== 'COMPLETED') update.$unset = { completedAt: 1 };
-  const order = await Order.findByIdAndUpdate(req.params.id, update, { new: true });
-  if (!order) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+  const order = await Order.findOneAndUpdate({ _id: previous._id, status: previous.status }, update, { new: true });
+  if (!order) return res.status(409).json({ success: false, message: 'Đơn hàng vừa được cập nhật. Vui lòng thử lại.' });
   return res.json(order);
 });
 
@@ -654,15 +653,85 @@ router.get('/customer/orders', JwtUtil.requireRole('customer'), async (req, res)
   return res.json(orders);
 });
 
+const customerOrderOwner = (session) => session.guest
+  ? { guestSessionId: String(session.id) }
+  : { customer: session.id };
+
+const pendingCustomerOrder = (order) => ({
+  _id: order._id,
+  status: 'PENDING',
+  paymentStatus: { $ne: 'PAID' }
+});
+
+const releaseOrderVoucher = async (order, customerId) => {
+  if (order.voucher) {
+    await Voucher.updateOne({ _id: order.voucher }, { $pull: { usedBy: String(customerId) } });
+  }
+};
+
+router.patch('/customer/orders/:id/items/:index', JwtUtil.requireRole('customer'), async (req, res) => {
+  const index = Number(req.params.index);
+  const { revision, remove, selectedToppings } = req.body || {};
+  if (!mongoose.Types.ObjectId.isValid(req.params.id) || !Number.isSafeInteger(index) || index < 0
+    || !Number.isSafeInteger(revision) || revision < 0) {
+    return res.status(400).json({ message: 'Thông tin món hoặc đơn hàng không hợp lệ.' });
+  }
+
+  const owner = customerOrderOwner(req.decoded);
+  const order = await Order.findOne({ _id: req.params.id, ...owner }).lean();
+  if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng của bạn.' });
+  if (order.status !== 'PENDING' || order.paymentStatus === 'PAID' || (order.itemsRevision ?? 0) !== revision) {
+    return res.status(409).json({ message: 'Đơn hàng đã thay đổi hoặc được tiếp nhận. Vui lòng kiểm tra lại.' });
+  }
+  const item = order.items?.[index];
+  if (!item) return res.status(404).json({ message: 'Không tìm thấy món trong đơn.' });
+
+  const items = [...order.items];
+  if (remove === true) {
+    items.splice(index, 1);
+  } else {
+    if (item.drinkOptions || !selectedToppings || typeof selectedToppings !== 'object' || Array.isArray(selectedToppings)
+      || Object.keys(selectedToppings).some(name => !Object.hasOwn(item.selectedToppings || {}, name))) {
+      return res.status(400).json({ message: 'Bạn chỉ có thể thay đổi số lượng topping đã chọn.' });
+    }
+    const product = await Product.findById(item.product).select('toppings').lean();
+    const pricedToppings = priceToppings(selectedToppings, product?.toppings);
+    if (!pricedToppings) {
+      return res.status(400).json({ message: 'Một topping hiện không còn trong thực đơn. Hãy giảm topping đó về 0.' });
+    }
+    items[index] = { ...item, ...pricedToppings };
+  }
+
+  const filter = { ...pendingCustomerOrder(order), ...owner, itemsRevision: order.itemsRevision ?? null };
+  const subtotal = items.reduce((sum, line) => sum + (Number(line.price || 0) + Number(line.toppingTotal || 0)) * Number(line.quantity || 0), 0);
+  let discount = 0;
+  if (items.length && order.voucher) {
+    const voucher = await Voucher.findById(order.voucher);
+    if (voucher && subtotal < Number(voucher.minOrder || 0)) {
+      return res.status(400).json({ message: `Đơn cần đạt tối thiểu ${Number(voucher.minOrder).toLocaleString('vi-VN')}đ để giữ mã ưu đãi.` });
+    }
+    discount = voucher ? calculateVoucherDiscount(voucher, subtotal) : Math.min(subtotal, Number(order.discount || 0));
+  }
+
+  const changes = items.length
+    ? { items, subtotal, discount, total: subtotal - discount }
+    : { status: 'CANCELED' };
+  const updatedOrder = await Order.findOneAndUpdate(filter, {
+    $set: { ...changes, itemsRevision: revision + 1 }
+  }, { new: true }).populate('items.product');
+  if (!updatedOrder) {
+    return res.status(409).json({ message: 'Đơn vừa thay đổi hoặc được tiếp nhận. Vui lòng kiểm tra lại.' });
+  }
+  if (!items.length) await releaseOrderVoucher(order, req.decoded.id);
+  return res.json(updatedOrder);
+});
+
 router.put('/customer/orders/:id/cancel', JwtUtil.requireRole('customer'), async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({ success: false, message: 'Mã đơn hàng không hợp lệ.' });
   }
 
-  const customerKey = String(req.decoded.id);
-  const ownerQuery = req.decoded.guest
-    ? { guestSessionId: customerKey }
-    : { customer: req.decoded.id };
+  const ownerQuery = customerOrderOwner(req.decoded);
   const order = await Order.findOne({ _id: req.params.id, ...ownerQuery });
   if (!order) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng của bạn.' });
   if (order.status !== 'PENDING' || order.paymentStatus === 'PAID') {
@@ -670,7 +739,7 @@ router.put('/customer/orders/:id/cancel', JwtUtil.requireRole('customer'), async
   }
 
   const cancelledOrder = await Order.findOneAndUpdate(
-    { _id: order._id, ...ownerQuery, status: 'PENDING', paymentStatus: { $ne: 'PAID' } },
+    { ...pendingCustomerOrder(order), ...ownerQuery },
     { $set: { status: 'CANCELED' } },
     { new: true }
   ).populate('items.product');
@@ -678,9 +747,7 @@ router.put('/customer/orders/:id/cancel', JwtUtil.requireRole('customer'), async
     return res.status(409).json({ success: false, message: 'Đơn vừa được nhà hàng tiếp nhận nên không thể huỷ.' });
   }
 
-  if (order.voucher) {
-    await Voucher.updateOne({ _id: order.voucher }, { $pull: { usedBy: customerKey } });
-  }
+  await releaseOrderVoucher(order, req.decoded.id);
   return res.json({ success: true, order: cancelledOrder });
 });
 
@@ -751,6 +818,12 @@ router.post('/customer-vouchers/validate', JwtUtil.requireRole('customer'), asyn
 });
 
 // 4. KHÁCH HÀNG (CUSTOMER)
+const registeredCustomerFilter = { password: { $exists: true, $nin: [null, ''] } };
+
+const findManagedAccount = (accountType, id) => accountType === 'customer'
+  ? Customer.findOne({ _id: id, ...registeredCustomerFilter })
+  : Admin.findById(id);
+
 router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -760,10 +833,10 @@ router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
     const tierFilter = String(req.query.tier || 'ALL').toUpperCase();
     const statusFilter = String(req.query.status || 'ALL').toUpperCase();
     const [customerAccounts, staffAccounts] = await Promise.all([
-      Customer.find({ password: { $exists: true, $ne: null } })
-        .select('username name phone email cdate active role totalSpent')
+      Customer.find(registeredCustomerFilter)
+        .select('username name phone email address cdate active role totalSpent')
         .lean(),
-      Admin.find({}).select('username name role').lean()
+      Admin.find({}).select('username name phone email address role active').lean()
     ]);
 
     const memberAccounts = customerAccounts.filter(account =>
@@ -843,7 +916,7 @@ router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
         accountType: 'staff',
         accountKind: 'staff',
         role: normalizeAccountRole(account.role || 'admin') || 'admin',
-        active: 1
+        active: Number(account.active) === 0 ? 0 : 1
       }))
     ].filter(account => {
       const searchable = [account.name, account.username, account.phone, account.email]
@@ -872,32 +945,38 @@ router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
   }
 });
 
-router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), async (req, res) => {
+router.put('/accounts/:accountType/:id', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
     const { accountType, id } = req.params;
-    const role = normalizeAccountRole(req.body.role);
-    if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id) || !role) {
-      return res.status(400).json({ success: false, message: 'Thông tin tài khoản hoặc role không hợp lệ.' });
+    if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Thông tin tài khoản không hợp lệ.' });
     }
 
-    const AccountModel = accountType === 'customer' ? Customer : Admin;
-    const account = await AccountModel.findById(id).select('+password');
-    if (!account || (accountType === 'customer' && !account.password)) {
+    const account = await findManagedAccount(accountType, id);
+    if (!account) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
     }
-    if (accountType === 'customer' && Number(account.active) === 0) {
-      return res.status(409).json({ success: false, message: 'Hãy mở khóa tài khoản trước khi thay đổi role.' });
+
+    const name = String(req.body.name ?? account.name ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+    const phone = String(req.body.phone ?? account.phone ?? '').trim().replace(/[\s()-]/g, '');
+    const email = String(req.body.email ?? account.email ?? '').trim();
+    const address = String(req.body.address ?? account.address ?? '').trim();
+    const nextActive = req.body.active !== undefined ? (Number(req.body.active) === 0 ? 0 : 1) : (Number(account.active) === 0 ? 0 : 1);
+
+    if (name && !isValidPersonName(name)) {
+      return res.status(400).json({ success: false, message: 'Họ tên không hợp lệ.' });
+    }
+    if (phone && !/^0\d{9}$/.test(phone)) {
+      return res.status(400).json({ success: false, message: 'Số điện thoại phải có 10 chữ số và bắt đầu bằng 0.' });
     }
 
     const isSelf = String(account.username || account.phone || '').toLowerCase() === String(req.decoded.username || '').toLowerCase();
-    if (isSelf && role !== 'admin') {
-      return res.status(409).json({ success: false, message: 'Bạn không thể tự hạ role tài khoản đang đăng nhập.' });
+    if (isSelf && nextActive === 0) {
+      return res.status(409).json({ success: false, message: 'Bạn không thể tự khóa tài khoản đang đăng nhập.' });
     }
+
     const currentRole = normalizeAccountRole(account.role || (accountType === 'staff' ? 'admin' : 'customer'));
-    if (currentRole === role && !(accountType === 'staff' && role === 'customer')) {
-      return res.json({ success: true, account: { _id: account._id, accountType, role } });
-    }
-    if (currentRole === 'admin' && role !== 'admin') {
+    if (currentRole === 'admin' && nextActive === 0) {
       const [staffAdmins, customerAdmins] = await Promise.all([
         Admin.countDocuments({ $or: [{ role: 'admin' }, { role: { $exists: false } }, { role: null }] }),
         Customer.countDocuments({ role: 'admin', active: { $ne: 0 } })
@@ -907,39 +986,78 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
       }
     }
 
-    if (accountType === 'staff' && role === 'customer') {
-      const usernamePattern = new RegExp(`^${escapeRegex(account.username)}$`, 'i');
-      const [usernameConflict, idConflict] = await Promise.all([
-        Customer.findOne({ username: usernamePattern }),
-        Customer.findById(account._id)
-      ]);
-      if (!account.password || usernameConflict || idConflict) {
-        return res.status(409).json({ success: false, message: 'Không thể chuyển loại tài khoản vì thông tin đăng nhập đã được sử dụng.' });
+    if (phone) {
+      const duplicatePhone = await Customer.findOne({ phone, _id: { $ne: account._id } });
+      if (duplicatePhone) {
+        return res.status(409).json({ success: false, message: 'Số điện thoại đã được sử dụng bởi tài khoản khác.' });
       }
-      await Customer.create({
-        _id: account._id,
-        username: account.username,
-        password: account.password,
-        name: account.name,
-        cdate: new Date(),
-        role: 'customer',
-        authVersion: Number(account.authVersion || 0) + 1,
-        active: 1
-      });
-      await Admin.deleteOne({ _id: account._id });
-      return res.json({ success: true, account: { _id: account._id, accountType: 'customer', role } });
     }
 
-    account.role = role;
-    account.authVersion = Number(account.authVersion || 0) + 1;
+    const prevActive = Number(account.active) === 0 ? 0 : 1;
+    account.name = name;
+    if (accountType === 'customer' || 'phone' in account.schema.paths) account.phone = phone;
+    if (accountType === 'customer' || 'email' in account.schema.paths) account.email = email;
+    if ('address' in account.schema.paths) account.address = address;
+    account.active = nextActive;
+    if (prevActive !== 0 && nextActive === 0) {
+      account.authVersion = Number(account.authVersion || 0) + 1;
+    }
+
     await account.save();
-    return res.json({ success: true, account: { _id: account._id, accountType, role } });
+
+    return res.json({
+      success: true,
+      account: {
+        _id: account._id,
+        accountType,
+        name: account.name,
+        username: account.username,
+        phone: account.phone || '',
+        email: account.email || '',
+        address: account.address || '',
+        active: Number(account.active) === 0 ? 0 : 1
+      }
+    });
   } catch (error) {
-    console.error('Update account role error:', error);
-    return res.status(500).json({ success: false, message: 'Không thể cập nhật role tài khoản.' });
+    console.error('Update account detail error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể cập nhật thông tin tài khoản.' });
   }
 });
+router.delete('/accounts/:accountType/:id', JwtUtil.requireRole('admin'), async (req, res) => {
+  try {
+    const { accountType, id } = req.params;
+    if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Thông tin tài khoản không hợp lệ.' });
+    }
 
+    const account = await findManagedAccount(accountType, id);
+    if (!account) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+    }
+
+    const isSelf = String(account.username || account.phone || '').toLowerCase() === String(req.decoded.username || '').toLowerCase();
+    if (isSelf) {
+      return res.status(409).json({ success: false, message: 'Bạn không thể tự xóa tài khoản đang đăng nhập.' });
+    }
+
+    const currentRole = normalizeAccountRole(account.role || (accountType === 'staff' ? 'admin' : 'customer'));
+    if (currentRole === 'admin') {
+      const [staffAdmins, customerAdmins] = await Promise.all([
+        Admin.countDocuments({ $or: [{ role: 'admin' }, { role: { $exists: false } }, { role: null }] }),
+        Customer.countDocuments({ role: 'admin', active: { $ne: 0 } })
+      ]);
+      if (staffAdmins + customerAdmins <= 1) {
+        return res.status(409).json({ success: false, message: 'Hệ thống cần giữ lại ít nhất một quản trị viên.' });
+      }
+    }
+
+    await account.deleteOne();
+    return res.json({ success: true, deletedId: id });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể xóa tài khoản.' });
+  }
+});
 router.get('/customers', JwtUtil.requireRole('admin'), async (req, res) => {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
@@ -1473,7 +1591,12 @@ router.put('/tables/:id/checkout', JwtUtil.requireRole('admin', 'receptionist'),
   const openOrders = await Order.find({ paymentStatus: { $ne: 'PAID' }, status: { $nin: ['CANCELED', 'CANCELLED'] } }).select('_id tableNo');
   const orderIds = openOrders.filter(order => getTableNumber(order.tableNo) === tableNumber).map(order => order._id);
   if (orderIds.length === 0) return res.status(409).json({ success: false, message: 'Bàn này không có hóa đơn cần thanh toán.' });
-  await Order.updateMany({ _id: { $in: orderIds } }, { paymentStatus: 'PAID', paymentMethod, paidAt: new Date() });
-  return res.json({ success: true, paidOrders: orderIds.length });
+  const result = await Order.updateMany({
+    _id: { $in: orderIds },
+    paymentStatus: { $ne: 'PAID' },
+    status: { $nin: ['CANCELED', 'CANCELLED'] }
+  }, { paymentStatus: 'PAID', paymentMethod, paidAt: new Date() });
+  if (!result.modifiedCount) return res.status(409).json({ success: false, message: 'Bàn này không có hóa đơn cần thanh toán.' });
+  return res.json({ success: true, paidOrders: result.modifiedCount });
 });
 module.exports = router;

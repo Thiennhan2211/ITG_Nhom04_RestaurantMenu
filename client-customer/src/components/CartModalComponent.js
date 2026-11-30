@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import AnimatedDialog from './AnimatedDialog';
 import '../css/CartModalComponent.css';
 
 const money = (value) => `${Number(value || 0).toLocaleString('vi-VN')}đ`;
@@ -16,28 +17,106 @@ const orderStatus = (status) => {
 };
 
 const drinkOptionsText = (options) => {
-  if (!options) return '';
+  if (!options || typeof options !== 'object') return '';
   const iceLabels = { normal: 'Đá thường', less: 'Ít đá', none: 'Không đá' };
   return `${iceLabels[options.ice] || iceLabels.normal} · ${Number(options.sugar ?? 100)}% đường`;
 };
 
-const orderItemsText = (items = []) => items
-  .map((item) => {
-    const extras = Object.entries(item.selectedToppings || {}).filter(([, quantity]) => Number(quantity) > 0)
-      .map(([name, quantity]) => `${name} × ${quantity}`);
-    const drinkOptions = drinkOptionsText(item.drinkOptions);
-    if (drinkOptions) extras.push(drinkOptions);
-    return `${item.quantity || 1} × ${item.product?.name || item.name || 'Món ăn'}${extras.length ? ` (${extras.join(', ')})` : ''}`;
-  })
-  .join(' · ');
+const toppingEntries = (item) => Object.entries(item.selectedToppings || {})
+  .filter(([, quantity]) => Number(quantity) > 0);
+
+const calculateLineTotal = (item) => {
+  const toppings = (item.toppings || []).reduce(
+    (sum, topping) => sum + Number(topping.price || 0) * Number(item.selectedToppings?.[topping.name] || 0), 0
+  );
+  return (Number(item.price || 0) + toppings) * item.quantity;
+};
+
+function QuantityStepper({ label, value, minimum, onChange }) {
+  return (
+    <div className="qty-stepper">
+      <button type="button" disabled={value <= minimum} aria-label={`Giảm ${label}`} onClick={() => onChange(value - 1)}>−</button>
+      <span>{value}</span>
+      <button type="button" aria-label={`Tăng ${label}`} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  );
+}
+
+function ItemEditor({ item, sent, busy, onSave, onClose }) {
+  const [quantity, setQuantity] = useState(item.quantity || 1);
+  const [note, setNote] = useState(item.note || '');
+  const [toppings, setToppings] = useState(() => Object.fromEntries(toppingEntries(item)));
+  const prices = new Map((item.product?.toppings || item.toppings || []).map(topping => [topping.name, topping.price]));
+  const names = sent ? toppingEntries(item).map(([name]) => name) : [...prices.keys()];
+
+  const save = (event) => {
+    event.preventDefault();
+    const selectedToppings = Object.fromEntries(Object.entries(toppings).filter(([, count]) => count > 0));
+    onSave({ quantity, note: note.trim(), selectedToppings });
+  };
+
+  return (
+    <form className="cart-item-editor" onSubmit={save}>
+      <fieldset disabled={busy}>
+        {!sent && (
+          <div className="editor-row">
+            <span className="editor-label">Số phần</span>
+            <QuantityStepper label="số phần" value={quantity} minimum={1} onChange={setQuantity} />
+          </div>
+        )}
+        {!item.drinkOptions && names.length > 0 && (
+          <div className="editor-block">
+            <span className="editor-label">Topping mỗi phần</span>
+            {names.map(name => (
+              <div className="editor-topping-row" key={name}>
+                <div className="editor-topping-info">
+                  <b>{name}</b>
+                  {prices.has(name) && <small>+{money(prices.get(name))}</small>}
+                </div>
+                <QuantityStepper
+                  label={name}
+                  value={Number(Object.hasOwn(toppings, name) ? toppings[name] : 0)}
+                  minimum={0}
+                  onChange={count => setToppings(current => ({ ...current, [name]: count }))}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        {!sent && (
+          <label className="editor-block">
+            <span className="editor-label">Ghi chú cho bếp</span>
+            <input className="editor-note-input" value={note} onChange={event => setNote(event.target.value)} />
+          </label>
+        )}
+        <div className="editor-save-group">
+          <button type="button" className="editor-cancel-btn" onClick={onClose}>Huỷ</button>
+          <button type="submit" className="editor-save-btn">{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}
+
+function ItemDetails({ item }) {
+  const toppings = toppingEntries(item);
+  return (
+    <>
+      {toppings.length > 0 && <p className="cart-item-extras">{toppings.map(([name, count]) => `${name} × ${count}`).join(', ')}</p>}
+      {item.drinkOptions && <p className="cart-item-extras">{drinkOptionsText(item.drinkOptions)}</p>}
+      {item.note && <p className="cart-item-note">Ghi chú: {item.note}</p>}
+    </>
+  );
+}
 
 function CartModalComponent(props) {
   const {
     cart = [],
-    temporarilyUnavailableCount = 0,
+    unavailableCart = [],
     orders = [],
     activeTab = 'current',
     historyLoading = false,
+    historyError = '',
     availableVouchers = [],
     canUseVouchers = false,
     voucherAccessChecked = false,
@@ -47,6 +126,7 @@ function CartModalComponent(props) {
     isApplyingVoucher = false,
     isSubmittingOrder = false,
     cancellingOrderId = '',
+    updatingOrderId = '',
     onHistoryTabChange,
     onVoucherCodeChange,
     onApplyVoucher,
@@ -54,12 +134,16 @@ function CartModalComponent(props) {
     onClearVoucher,
     onClose,
     onSubmitOrder,
-    onCancelOrder
+    onCancelOrder,
+    onUpdateOrderToppings,
+    onUpdateCartItem,
+    onRemoveCartItem
   } = props;
 
-  const subtotal = cart.reduce((sum, item) => sum + Number(
-    item.totalPrice ?? Number(item.price || 0) * Number(item.quantity || 0)
-  ), 0);
+  const [editingCartId, setEditingCartId] = useState(null);
+  const [editingOrderLine, setEditingOrderLine] = useState('');
+  const orderBusy = Boolean(updatingOrderId || cancellingOrderId);
+  const subtotal = cart.reduce((sum, item) => sum + Number(item.totalPrice ?? calculateLineTotal(item)), 0);
   const discount = Math.min(subtotal, Number(appliedVoucher?.discountAmount || 0));
   const total = Math.max(0, subtotal - discount);
   const itemCount = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
@@ -68,16 +152,14 @@ function CartModalComponent(props) {
   const shownOrders = activeTab === 'current' ? currentOrders : previousOrders;
 
   return (
-    <div className="cart-modal-overlay" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose?.();
-    }}>
-      <section className="cart-modal-card" role="dialog" aria-modal="true" aria-labelledby="cart-modal-title">
+    <AnimatedDialog variant="cart" titleId="cart-modal-title" onClose={onClose}>
+      {closeDialog => <>
         <header className="cart-modal-header">
           <div>
             <div className="cart-modal-brand">NHÀ HÀNG VĂN LANG</div>
             <h2 id="cart-modal-title">Món đã gọi</h2>
           </div>
-          <button type="button" className="cart-modal-close" aria-label="Đóng" onClick={onClose}>×</button>
+          <button type="button" className="cart-modal-close" aria-label="Đóng" onClick={closeDialog}>×</button>
         </header>
 
         <div className="cart-modal-body">
@@ -88,40 +170,60 @@ function CartModalComponent(props) {
                 <p>{itemCount} món chờ gửi bếp</p>
               </div>
             </div>
-            {temporarilyUnavailableCount > 0 && (
+            {unavailableCart.length > 0 && (
               <div className="cart-unavailable-note" role="status">
-                {temporarilyUnavailableCount} phần đang tạm hết. Món sẽ hiện lại trong giỏ khi bếp bật bán.
+                Món tạm hết sẽ hiện lại trong giỏ khi bếp bật bán.
+                <ul className="cart-unavailable-list">
+                  {unavailableCart.map(item => (
+                    <li key={item.cartItemId}>
+                      <span>{item.quantity} × {item.name}</span>
+                      <button type="button" className="cart-delete-btn" disabled={isSubmittingOrder} onClick={() => onRemoveCartItem(item.cartItemId)}>Xoá</button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {cart.length ? (
               <div className="cart-items-list">
-                {cart.map((item, index) => {
-                  const itemTotal = Number(item.totalPrice ?? Number(item.price || 0) * Number(item.quantity || 0));
-                  const selectedToppings = Object.entries(item.selectedToppings || {}).filter(([, quantity]) => Number(quantity) > 0);
+                {cart.map(item => {
+                  const editing = editingCartId === item.cartItemId;
                   return (
-                    <article className="cart-item-card" key={`${item._id || item.name}-${index}`}>
+                    <article className={`cart-item-card ${editing ? 'is-editing' : ''}`} key={item.cartItemId}>
                       <div className="cart-item-topline">
                         <div>
-                          <h4>{item.name || 'Món ăn'}</h4>
-                          <p>{item.quantity || 1} phần × {money(itemTotal / Math.max(1, Number(item.quantity || 1)))}</p>
+                          <h4>{item.name}</h4>
+                          <p>{item.quantity} phần</p>
                         </div>
-                        <strong>{money(itemTotal)}</strong>
+                        <strong>{money(item.totalPrice ?? calculateLineTotal(item))}</strong>
                       </div>
-                      {selectedToppings.length > 0 && (
-                        <p className="cart-item-extras">Thêm: {selectedToppings.map(([name, quantity]) => `${name} × ${quantity}`).join(', ')}</p>
+                      <ItemDetails item={item} />
+                      <div className="cart-item-actions">
+                        <button type="button" className="cart-edit-btn" disabled={isSubmittingOrder} aria-expanded={editing}
+                          onClick={() => setEditingCartId(editing ? null : item.cartItemId)}>Chỉnh sửa</button>
+                        <button type="button" className="cart-delete-btn" disabled={isSubmittingOrder} aria-label={`Xoá ${item.name}`}
+                          onClick={() => {
+                            onRemoveCartItem(item.cartItemId);
+                            if (editing) setEditingCartId(null);
+                          }}>Xoá</button>
+                      </div>
+                      {editing && (
+                        <ItemEditor
+                          item={item}
+                          busy={isSubmittingOrder}
+                          onClose={() => setEditingCartId(null)}
+                          onSave={changes => {
+                            const updated = { ...item, ...changes };
+                            onUpdateCartItem({ ...updated, totalPrice: calculateLineTotal(updated) });
+                            setEditingCartId(null);
+                          }}
+                        />
                       )}
-                      {item.drinkOptions && <p className="cart-item-extras">{drinkOptionsText(item.drinkOptions)}</p>}
-                      {item.note && <p className="cart-item-note">Ghi chú: {item.note}</p>}
                     </article>
                   );
                 })}
               </div>
-            ) : (
-              <div className="cart-empty">
-                {temporarilyUnavailableCount > 0
-                  ? 'Các món trong giỏ hiện đang tạm hết và chưa thể gửi bếp.'
-                  : 'Giỏ món đang trống. Chọn món trong thực đơn để bắt đầu gọi món.'}
-              </div>
+            ) : !unavailableCart.length && (
+              <div className="cart-empty">Chọn món trong thực đơn để bắt đầu gọi món.</div>
             )}
           </section>
 
@@ -198,27 +300,62 @@ function CartModalComponent(props) {
                 Đơn cũ ({previousOrders.length})
               </button>
             </div>
+            {historyError && <p className="voucher-error" role="status">{historyError}</p>}
             {historyLoading ? (
               <div className="history-empty">Đang tải lịch sử đơn hàng…</div>
             ) : shownOrders.length ? (
-              <div className="order-history-list">
-                {shownOrders.map((order) => (
+              <div className="order-history-list" key={activeTab}>
+                {shownOrders.map(order => {
+                  const editable = order.status === 'PENDING' && order.paymentStatus !== 'PAID';
+                  const items = Array.isArray(order.items) ? order.items : [];
+                  return (
                   <article className="order-history-card" key={order._id}>
                     <div className="order-history-topline">
                       <strong>Đơn #{String(order._id || '').slice(-6).toUpperCase()}</strong>
                       <span className={`order-status status-${String(order.status || '').toLowerCase()}`}>{orderStatus(order.status)}</span>
                     </div>
-                    <p className="order-history-items">{orderItemsText(order.items)}</p>
+                    <ul className="order-line-list">
+                      {items.map((item, index) => {
+                        if (!item) return null;
+                        const name = item.product?.name || item.name || 'Món ăn';
+                        const line = `${order._id}-${order.itemsRevision ?? 0}-${index}`;
+                        const editing = editingOrderLine === line;
+                        const canEditToppings = editable && !item.drinkOptions && toppingEntries(item).length > 0;
+                        return (
+                          <li className="order-line" key={line}>
+                            <h4>{item.quantity || 1} × {name}</h4>
+                            <ItemDetails item={item} />
+                            {canEditToppings && (
+                              <div className="cart-item-actions">
+                                <button type="button" className="cart-edit-btn" disabled={orderBusy} aria-expanded={editing}
+                                  onClick={() => setEditingOrderLine(editing ? '' : line)}>Sửa topping</button>
+                              </div>
+                            )}
+                            {canEditToppings && editing && (
+                              <ItemEditor
+                                item={item}
+                                sent
+                                busy={orderBusy}
+                                onClose={() => setEditingOrderLine('')}
+                                onSave={async ({ selectedToppings }) => {
+                                  if (await onUpdateOrderToppings(order, index, selectedToppings)) setEditingOrderLine('');
+                                }}
+                              />
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                     <div className="order-history-bottomline">
                       <time>{order.cdate ? new Date(order.cdate).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : ''}</time>
                       <strong>{money(order.total)}</strong>
                     </div>
-                    {order.status === 'PENDING' && onCancelOrder && (
+                    {editable && onCancelOrder && (
                       <div className="order-history-actions">
                         <button
                           type="button"
                           className="order-cancel-button"
-                          disabled={cancellingOrderId === order._id}
+                          disabled={orderBusy}
                           onClick={() => onCancelOrder(order._id)}
                         >
                           {cancellingOrderId === order._id ? 'Đang huỷ…' : 'Huỷ đơn'}
@@ -226,10 +363,11 @@ function CartModalComponent(props) {
                       </div>
                     )}
                   </article>
-                ))}
+                  );
+                })}
               </div>
             ) : (
-              <div className="history-empty">{activeTab === 'current' ? 'Bạn chưa có đơn nào đang xử lý.' : 'Chưa có đơn hàng cũ.'}</div>
+              <div className="history-empty" key={activeTab}>{activeTab === 'current' ? 'Bạn chưa có đơn nào đang xử lý.' : 'Chưa có đơn hàng cũ.'}</div>
             )}
           </section>
         </div>
@@ -238,12 +376,12 @@ function CartModalComponent(props) {
           <div className="cart-total-row"><span>Tạm tính</span><span>{money(subtotal)}</span></div>
           {discount > 0 && <div className="cart-total-row discount-row"><span>Ưu đãi {appliedVoucher?.code ? `(${appliedVoucher.code})` : ''}</span><span>−{money(discount)}</span></div>}
           <div className="cart-total-row grand-total-row"><strong>Tổng thanh toán</strong><strong>{money(total)}</strong></div>
-          <button type="button" className="btn-submit-order" onClick={onSubmitOrder} disabled={cart.length === 0 || isSubmittingOrder}>
+          <button type="button" className="btn-submit-order" onClick={onSubmitOrder} disabled={cart.length === 0 || isSubmittingOrder || isApplyingVoucher || cart.some(item => item.cartItemId === editingCartId)}>
             {isSubmittingOrder ? 'Đang gửi đơn…' : `Gửi bếp · ${money(total)}`}
           </button>
         </footer>
-      </section>
-    </div>
+      </>}
+    </AnimatedDialog>
   );
 }
 

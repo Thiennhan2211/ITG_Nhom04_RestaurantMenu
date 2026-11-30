@@ -6,7 +6,9 @@ const AdminSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   role: { type: String, default: 'admin' },
   authVersion: { type: Number, default: 0 },
-  name: String
+  name: String,
+  address: { type: String, default: '' },
+  active: { type: Number, default: 1 }
 }, { versionKey: false });
 
 // Category Schema
@@ -58,6 +60,7 @@ const OrderSchema = new mongoose.Schema({
   customerName: String,
   customerPhone: String,
   items: [ItemSchema],
+  itemsRevision: { type: Number, default: 0 },
   subtotal: Number,
   discount: { type: Number, default: 0 },
   voucher: { type: mongoose.Schema.Types.ObjectId, ref: 'Voucher' },
@@ -78,6 +81,7 @@ const CustomerSchema = new mongoose.Schema({
   name: String,
   phone: String,
   email: String,
+  address: { type: String, default: '' },
   role: { type: String, enum: ['admin', 'receptionist', 'kitchen', 'customer'], default: 'customer' },
   authVersion: { type: Number, default: 0 },
   rating: { type: Number, min: 1, max: 5 },

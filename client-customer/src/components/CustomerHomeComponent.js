@@ -46,6 +46,9 @@ class CustomerHomeComponent extends Component {
     super(props);
     this.isFetchingProducts = false;
     this.isFetchingOrderHistory = false;
+    this.orderHistoryVersion = 0;
+    this.nextCartItemId = 0;
+    this.voucherRequestId = 0;
     this.menuUpdateChannel = null;
     this.liveRefreshTimer = null;
     const tableNumber = getTableNumberFromContext() || '01';
@@ -59,9 +62,11 @@ class CustomerHomeComponent extends Component {
       cart: [],
       isSubmittingOrder: false,
       cancellingOrderId: '',
+      updatingOrderId: '',
       orderHistory: [],
       historyTab: 'current',
       historyLoading: false,
+      historyError: '',
       availableVouchers: [],
       canUseVouchers: false,
       voucherAccessChecked: false,
@@ -117,14 +122,13 @@ class CustomerHomeComponent extends Component {
     const token = localStorage.getItem('token');
     const headers = token ? { 'x-access-token': token, 'Authorization': token } : {};
 
-    // Gọi API kèm header authorization nếu cần
     axios.get('/api/admin/categories', { headers })
       .then(res => {
         if (Array.isArray(res.data)) {
           this.setState({ categories: res.data });
         }
       })
-      .catch(err => console.error("Lỗi tải danh mục:", err));
+      .catch(err => console.error('Lỗi tải danh mục:', err));
 
     this.fetchMenuProducts(false);
   }
@@ -170,17 +174,22 @@ class CustomerHomeComponent extends Component {
   }
 
   fetchOrderHistory = async (silent = false) => {
-    if (this.isFetchingOrderHistory) return;
+    if (this.isFetchingOrderHistory || this.state.updatingOrderId || this.state.cancellingOrderId) return;
     this.isFetchingOrderHistory = true;
+    const version = this.orderHistoryVersion;
     if (!silent) this.setState({ historyLoading: true });
     try {
       const token = localStorage.getItem('token');
       const response = await axios.get('/api/admin/customer/orders', {
         headers: token ? { 'x-access-token': token } : {}
       });
-      this.setState({ orderHistory: Array.isArray(response.data) ? response.data : [] });
+      if (version === this.orderHistoryVersion) {
+        this.setState({ orderHistory: Array.isArray(response.data) ? response.data : [], historyError: '' });
+      }
     } catch (error) {
-      if (!silent) console.error('Không thể tải lịch sử đơn hàng:', error);
+      if (version === this.orderHistoryVersion) {
+        this.setState({ historyError: 'Chưa tải được đơn hàng. Đang chờ kết nối lại.' });
+      }
     } finally {
       this.isFetchingOrderHistory = false;
       if (!silent) this.setState({ historyLoading: false });
@@ -188,19 +197,48 @@ class CustomerHomeComponent extends Component {
   }
 
   cancelCustomerOrder = async (orderId) => {
-    if (!orderId || this.state.cancellingOrderId) return;
+    if (!orderId || this.state.cancellingOrderId || this.state.updatingOrderId) return;
     this.setState({ cancellingOrderId: orderId });
     try {
       const token = localStorage.getItem('token');
-      await axios.put(`/api/admin/customer/orders/${orderId}/cancel`, {}, {
+      const { data } = await axios.put(`/api/admin/customer/orders/${orderId}/cancel`, {}, {
         headers: token ? { 'x-access-token': token } : {}
       });
-      await this.fetchOrderHistory();
+      this.replaceOrderInHistory(data.order);
+      this.fetchAvailableVouchers();
       this.showNotification('Đơn hàng đã được huỷ.', 'success');
     } catch (error) {
       this.showNotification(error.response?.data?.message || 'Không thể huỷ đơn hàng lúc này.', 'error');
     } finally {
-      this.setState({ cancellingOrderId: '' });
+      this.setState({ cancellingOrderId: '' }, () => this.fetchOrderHistory(true));
+    }
+  }
+
+  replaceOrderInHistory = (order) => {
+    this.orderHistoryVersion += 1;
+    this.setState(({ orderHistory }) => ({
+      orderHistory: [order, ...orderHistory.filter(item => item._id !== order._id)]
+        .sort((a, b) => new Date(b.cdate) - new Date(a.cdate)),
+      historyError: ''
+    }));
+  }
+
+  updateCustomerOrderToppings = async (order, index, selectedToppings) => {
+    if (this.state.updatingOrderId || this.state.cancellingOrderId) return false;
+    this.setState({ updatingOrderId: order._id });
+    try {
+      const { data } = await axios.patch(
+        `/api/admin/customer/orders/${order._id}/items/${index}`,
+        { revision: order.itemsRevision ?? 0, selectedToppings }
+      );
+      this.replaceOrderInHistory(data);
+      this.showNotification('Đã cập nhật topping trong đơn.');
+      return true;
+    } catch (error) {
+      this.showNotification(error.response?.data?.message || 'Chưa cập nhật được món. Vui lòng thử lại.', 'error');
+      return false;
+    } finally {
+      this.setState({ updatingOrderId: '' }, () => this.fetchOrderHistory(true));
     }
   }
 
@@ -231,11 +269,36 @@ class CustomerHomeComponent extends Component {
   )
 
   handleAddToCart = (itemWithDetails) => {
-    const cart = [...this.state.cart, itemWithDetails];
-    const appliedCode = this.state.appliedVoucher?.code;
-    this.setState({ cart, selectedProductForDetail: null }, () => {
-      if (appliedCode) this.handleApplyVoucher(appliedCode);
-    });
+    const item = { ...itemWithDetails, cartItemId: ++this.nextCartItemId };
+    this.setState(({ cart }) => ({
+      cart: [...cart, item]
+    }), this.refreshAppliedVoucher);
+  }
+
+  handleUpdateCartItem = (updatedItem) => {
+    this.setState((state) => {
+      if (state.isSubmittingOrder || !this.getAvailableCart(state.cart, state.products)
+        .some(item => item.cartItemId === updatedItem.cartItemId)) return null;
+      return {
+        cart: state.cart.map(item => item.cartItemId === updatedItem.cartItemId ? updatedItem : item)
+      };
+    }, this.refreshAppliedVoucher);
+  }
+
+  handleRemoveCartItem = (cartItemId) => {
+    this.setState((state) => state.isSubmittingOrder ? null : {
+      cart: state.cart.filter(item => item.cartItemId !== cartItemId)
+    }, this.refreshAppliedVoucher);
+  }
+
+  refreshAppliedVoucher = () => {
+    const code = this.state.appliedVoucher?.code;
+    if (code && this.getCartSubtotal() > 0) {
+      this.handleApplyVoucher(code);
+    } else if (this.getCartSubtotal() <= 0) {
+      this.voucherRequestId += 1;
+      this.setState({ appliedVoucher: null, voucherError: '', isApplyingVoucher: false });
+    }
   }
 
   handleVoucherCodeChange = (voucherCode) => {
@@ -257,28 +320,42 @@ class CustomerHomeComponent extends Component {
       this.setState({ voucherError: 'Thêm món vào giỏ trước khi áp dụng mã.' });
       return;
     }
+    const requestId = ++this.voucherRequestId;
     this.setState({ isApplyingVoucher: true, voucherError: '' });
     try {
       const token = localStorage.getItem('token');
       const response = await axios.post('/api/admin/customer-vouchers/validate', { code, subtotal }, {
         headers: token ? { 'x-access-token': token } : {}
       });
+      if (requestId !== this.voucherRequestId) return;
+      if (subtotal !== this.getCartSubtotal()) {
+        if (this.getCartSubtotal() > 0) await this.handleApplyVoucher(code);
+        return;
+      }
       this.setState({ voucherCode: response.data.code, appliedVoucher: response.data, voucherError: '' });
     } catch (error) {
+      if (requestId !== this.voucherRequestId) return;
       this.setState({
         appliedVoucher: null,
         voucherError: error.response?.data?.message || 'Không thể áp dụng mã ưu đãi.'
       });
     } finally {
-      this.setState({ isApplyingVoucher: false });
+      if (requestId === this.voucherRequestId) this.setState({ isApplyingVoucher: false });
     }
   }
 
-  handleClearVoucher = () => this.setState({ voucherCode: '', appliedVoucher: null, voucherError: '' });
+  handleClearVoucher = () => {
+    this.voucherRequestId += 1;
+    this.setState({ voucherCode: '', appliedVoucher: null, voucherError: '', isApplyingVoucher: false });
+  }
 
   handleHistoryTabChange = (historyTab) => this.setState({ historyTab });
 
-  openCartModal = () => this.setState({ showCartModal: true }, () => this.fetchOrderHistory(true));
+  openCartModal = () => {
+    this.setState({ showCartModal: true }, () => {
+      this.fetchOrderHistory(true);
+    });
+  }
 
   showNotification = (message, type = 'success') => {
     clearTimeout(this.notificationTimer);
@@ -303,11 +380,11 @@ class CustomerHomeComponent extends Component {
       this.showNotification('Hãy chọn ít nhất một món trước khi gửi bếp.', 'warning');
       return;
     }
-    if (this.state.isSubmittingOrder) return;
+    if (this.state.isSubmittingOrder || this.state.isApplyingVoucher) return;
     this.setState({ isSubmittingOrder: true });
     try {
       const token = localStorage.getItem('token');
-      await axios.post('/api/admin/orders', {
+      const { data } = await axios.post('/api/admin/orders', {
         tableNo: tableName,
         voucherCode: this.state.appliedVoucher?.code || '',
         items: cart.map(item => ({
@@ -320,19 +397,21 @@ class CustomerHomeComponent extends Component {
       }, {
         headers: token ? { 'x-access-token': token } : {}
       });
+      this.replaceOrderInHistory(data);
     } catch (error) {
       this.showNotification(error.response?.data?.message || 'Không thể gửi đơn hàng. Vui lòng thử lại.', 'error');
       this.setState({ isSubmittingOrder: false });
       return;
     }
-    this.setState({
-      showCartModal: false,
-      cart: this.state.cart.filter(item => !cart.some(orderedItem => String(orderedItem._id) === String(item._id))),
+    const submittedIds = new Set(cart.map(item => item.cartItemId));
+    this.setState((state) => ({
+      historyTab: 'current',
+      cart: state.cart.filter(item => !submittedIds.has(item.cartItemId)),
       voucherCode: '',
       appliedVoucher: null,
       voucherError: '',
       isSubmittingOrder: false
-    });
+    }));
     this.fetchOrderHistory();
     this.fetchAvailableVouchers();
     this.showNotification(`Đã gửi ${cart.length} món của ${tableName} tới bếp.`, 'success');
@@ -344,10 +423,11 @@ class CustomerHomeComponent extends Component {
         tableNo: this.state.tableName,
         content: serviceContent
       });
-      this.setState({ showServiceModal: false });
       this.showNotification(`Yêu cầu “${serviceContent}” đã được gửi đến nhân viên phục vụ.`, 'success');
+      return true;
     } catch (error) {
       this.showNotification(error.response?.data?.message || 'Không thể gửi yêu cầu phục vụ. Vui lòng thử lại.', 'error');
+      return false;
     }
   }
 
@@ -399,17 +479,19 @@ class CustomerHomeComponent extends Component {
 
     return (
       <div className="customer-home-container">
-        {/* HEADER MENU */}
-        <div className="customer-header">
+        <header className="customer-header">
           <div className="header-content-wrapper">
             <div className="header-top-row">
               <div className="customer-brand">
-                <strong className="customer-brand-name">Nhà hàng Văn Lang</strong>
-                <span className="customer-table-label">Thực đơn · {tableName}</span>
+                <span className="restaurant-symbol" aria-hidden="true" />
+                <div>
+                  <strong className="customer-brand-name">Nhà hàng Văn Lang</strong>
+                  <span className="customer-table-label">{tableName}</span>
+                </div>
               </div>
               <div className="user-greeting-area">
-                <span className="greeting-text">Chào: <b>{accountName}</b></span>
-                <button className="btn-logout-inline" onClick={this.handleLogout}>
+                <span className="greeting-text">Chào <b>{accountName}</b></span>
+                <button type="button" className="btn-logout-inline" onClick={this.handleLogout}>
                   Đăng xuất
                 </button>
               </div>
@@ -417,26 +499,27 @@ class CustomerHomeComponent extends Component {
 
             <div className="header-actions">
               <div className="search-box">
-                <span>🔍</span>
+                <span className="search-icon" aria-hidden="true" />
                 <input 
-                  type="text" 
-                  placeholder="Tìm kiếm món ăn..." 
+                  type="search"
+                  aria-label="Tìm kiếm món ăn"
+                  placeholder="Tìm kiếm món ăn..."
                   value={searchTerm}
                   onChange={(e) => this.setState({ searchTerm: e.target.value })}
                 />
               </div>
-              <button className="action-btn" onClick={() => this.setState({ showServiceModal: true })}>
+              <button type="button" className="action-btn" onClick={() => this.setState({ showServiceModal: true })}>
                 Gọi phục vụ
               </button>
-              <button className="action-btn" onClick={this.openCartModal}>
+              <button type="button" className="action-btn action-cart" aria-haspopup="dialog" aria-expanded={showCartModal} onClick={this.openCartModal}>
                 Món đã gọi ({totalCartCount})
               </button>
             </div>
           </div>
-        </div>
+        </header>
 
         {/* NỘI DUNG CHÍNH (FLEXIBLE WRAPPER) */}
-        <div className="customer-body">
+        <main className="customer-body">
           <div className="category-filter">
             <button 
               className={`cat-pill ${selectedCategory === 'all' ? 'active' : ''}`}
@@ -468,11 +551,10 @@ class CustomerHomeComponent extends Component {
                 onClick={() => this.setState({ selectedProductForDetail: prod })}
               >
                 <div className="product-info-left">
-                  <img 
-                    src={prod.image || 'https://via.placeholder.com/150'} 
-                    alt={prod.name} 
-                    className="product-img" 
-                  />
+                  <div className="product-image-frame">
+                    {prod.image && <img src={prod.image} alt="" className="product-img" loading="lazy" decoding="async"
+                      onError={(event) => { event.currentTarget.hidden = true; }} />}
+                  </div>
                   <div className="product-details">
                     <h4>{prod.name}</h4>
                     <p className="product-price">
@@ -480,8 +562,9 @@ class CustomerHomeComponent extends Component {
                     </p>
                   </div>
                 </div>
-                <button 
+                <button type="button"
                   className="btn-add-item"
+                  aria-label={`Chọn ${prod.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     this.setState({ selectedProductForDetail: prod });
@@ -496,7 +579,8 @@ class CustomerHomeComponent extends Component {
               </div>
             )}
           </div>
-        </div>
+        </main>
+        <div className="customer-footer" aria-hidden="true" />
 
         {/* POPUP MODALS */}
         {selectedProductForDetail && (
@@ -517,10 +601,11 @@ class CustomerHomeComponent extends Component {
         {showCartModal && (
           <CartModalComponent 
             cart={availableCart}
-            temporarilyUnavailableCount={Math.max(0, cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0) - totalCartCount)}
+            unavailableCart={cart.filter(item => !availableCart.includes(item))}
             orders={orderHistory}
             activeTab={historyTab}
             historyLoading={historyLoading}
+            historyError={this.state.historyError}
             availableVouchers={availableVouchers}
             canUseVouchers={canUseVouchers}
             voucherAccessChecked={voucherAccessChecked}
@@ -530,6 +615,7 @@ class CustomerHomeComponent extends Component {
             isApplyingVoucher={isApplyingVoucher}
             isSubmittingOrder={this.state.isSubmittingOrder}
             cancellingOrderId={this.state.cancellingOrderId}
+            updatingOrderId={this.state.updatingOrderId}
             onHistoryTabChange={this.handleHistoryTabChange}
             onVoucherCodeChange={this.handleVoucherCodeChange}
             onApplyVoucher={this.handleApplyVoucher}
@@ -538,6 +624,9 @@ class CustomerHomeComponent extends Component {
             onClose={() => this.setState({ showCartModal: false })}
             onSubmitOrder={this.handleSubmitOrder}
             onCancelOrder={this.cancelCustomerOrder}
+            onUpdateOrderToppings={this.updateCustomerOrderToppings}
+            onUpdateCartItem={this.handleUpdateCartItem}
+            onRemoveCartItem={this.handleRemoveCartItem}
           />
         )}
 

@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import axios from 'axios';
 import { NavLink } from 'react-router-dom';
 import { getTableEntryUrl } from '../utils/customerAppUrl';
+import AnimatedList, { listExitDuration, prefersReducedMotion } from './AnimatedList';
 import '../css/ReceptionComponent.css';
 
 const localDateString = (date = new Date()) => {
@@ -119,7 +120,8 @@ class ReceptionComponent extends Component {
       reservations: [],
       reservationDate: localDateString(),
       serviceRequests: [],
-      resolvingRequestIds: [],
+      serviceRequestActions: {},
+      serviceRequestsLoading: true,
       serviceRequestError: '',
       stats: { total: 12, occupied: 0, reserved: 0, empty: 12 },
       selectedTable: null,
@@ -148,6 +150,12 @@ class ReceptionComponent extends Component {
     };
   }
 
+  serviceRequestTimers = new Map();
+  serviceRequestFetchId = 0;
+  latestServiceRequestFetchId = 0;
+  tablesFetchId = 0;
+  latestTablesFetchId = 0;
+
   componentDidUpdate(previousProps) {
     if (previousProps.initialTab !== this.props.initialTab) {
       this.setState({ activeTab: this.props.initialTab || 'service', customerError: '', customerSuccess: '' });
@@ -155,12 +163,18 @@ class ReceptionComponent extends Component {
   }
 
   componentDidMount() {
+    this.isReceptionMounted = true;
     this.fetchReceptionData();
     this.timerID = setInterval(this.fetchReceptionData, 4000);
   }
 
   componentWillUnmount() {
+    this.isReceptionMounted = false;
+    this.latestServiceRequestFetchId = this.serviceRequestFetchId;
+    this.latestTablesFetchId = this.tablesFetchId;
     clearInterval(this.timerID);
+    this.serviceRequestTimers.forEach(timer => clearTimeout(timer));
+    this.serviceRequestTimers.clear();
   }
 
   apiConfig = () => ({
@@ -170,9 +184,11 @@ class ReceptionComponent extends Component {
 
   fetchReceptionData = (date = this.state.reservationDate || localDateString()) => {
     this.fetchServiceRequests();
+    const fetchId = ++this.tablesFetchId;
     axios.get(`/api/admin/tables-status?date=${encodeURIComponent(date)}`, this.apiConfig())
       .then((res) => {
-        if (!res.data?.success) return;
+        if (!this.isReceptionMounted || fetchId <= this.latestTablesFetchId || date !== this.state.reservationDate || !res.data?.success) return;
+        this.latestTablesFetchId = fetchId;
         const tables = res.data.tables || [];
         const reservations = res.data.reservations || [];
         const occupied = tables.filter(table => table.status === 'occupied').length;
@@ -191,28 +207,70 @@ class ReceptionComponent extends Component {
       .catch((err) => console.error('Lỗi tải dữ liệu lễ tân:', err));
   };
 
-  fetchServiceRequests = () => {
-    axios.get('/api/admin/service-requests', this.apiConfig())
-      .then((res) => this.setState({ serviceRequests: Array.isArray(res.data) ? res.data : [], serviceRequestError: '' }))
-      .catch((err) => this.setState({
-        serviceRequestError: err.response?.data?.message || 'Không thể tải yêu cầu phục vụ.'
-      }));
+  fetchServiceRequests = async () => {
+    const fetchId = ++this.serviceRequestFetchId;
+    try {
+      const { data } = await axios.get('/api/admin/service-requests', this.apiConfig());
+      if (!this.isReceptionMounted || fetchId <= this.latestServiceRequestFetchId) return;
+      this.latestServiceRequestFetchId = fetchId;
+      this.setState(({ serviceRequests, serviceRequestActions }) => {
+        const pending = new Map((Array.isArray(data) ? data : []).map(request => [request._id, request]));
+        const existing = serviceRequests.flatMap(request => {
+          const next = pending.get(request._id);
+          pending.delete(request._id);
+          return (next || serviceRequestActions[request._id]) ? [next || request] : [];
+        });
+        return { serviceRequests: [...existing, ...pending.values()], serviceRequestsLoading: false, serviceRequestError: '' };
+      });
+    } catch (error) {
+      if (this.isReceptionMounted && fetchId > this.latestServiceRequestFetchId) {
+        this.latestServiceRequestFetchId = fetchId;
+        this.setState({
+          serviceRequestsLoading: false,
+          serviceRequestError: error.response?.data?.message || 'Không thể tải yêu cầu phục vụ.'
+        });
+      }
+    }
   };
 
-  resolveServiceRequest = (request) => {
-    this.setState(({ resolvingRequestIds }) => ({
-      resolvingRequestIds: [...resolvingRequestIds, request._id],
+  finishServiceRequest = (id, error = '') => {
+    this.serviceRequestTimers.delete(id);
+    this.setState(({ serviceRequests, serviceRequestActions }) => {
+      const actions = { ...serviceRequestActions };
+      delete actions[id];
+      return {
+        serviceRequests: error ? serviceRequests : serviceRequests.filter(request => request._id !== id),
+        serviceRequestActions: actions,
+        ...(error ? { serviceRequestError: error } : {})
+      };
+    });
+  };
+
+  resolveServiceRequest = async ({ _id: id }) => {
+    if (this.state.serviceRequestActions[id]) return;
+    this.setState(({ serviceRequestActions }) => ({
+      serviceRequestActions: { ...serviceRequestActions, [id]: 'saving' },
       serviceRequestError: ''
     }));
-    axios.put(`/api/admin/service-requests/${request._id}/status`, { status: 'RESOLVED' }, this.apiConfig())
-      .then(() => this.setState(({ serviceRequests, resolvingRequestIds }) => ({
-        serviceRequests: serviceRequests.filter(item => item._id !== request._id),
-        resolvingRequestIds: resolvingRequestIds.filter(id => id !== request._id)
-      })))
-      .catch((err) => this.setState(({ resolvingRequestIds }) => ({
-        resolvingRequestIds: resolvingRequestIds.filter(id => id !== request._id),
-        serviceRequestError: err.response?.data?.message || 'Không thể cập nhật yêu cầu phục vụ.'
-      })));
+    try {
+      await axios.put(`/api/admin/service-requests/${id}/status`, { status: 'RESOLVED' }, this.apiConfig());
+      if (!this.isReceptionMounted) return;
+      // A poll started before this update could still contain the resolved request.
+      this.latestServiceRequestFetchId = this.serviceRequestFetchId;
+      if (prefersReducedMotion()) {
+        this.finishServiceRequest(id);
+        return;
+      }
+      this.setState(({ serviceRequestActions }) => ({
+        serviceRequestActions: { ...serviceRequestActions, [id]: 'resolved' }
+      }), () => {
+        this.serviceRequestTimers.set(id, setTimeout(() => this.finishServiceRequest(id), listExitDuration));
+      });
+    } catch (error) {
+      if (this.isReceptionMounted) {
+        this.finishServiceRequest(id, error.response?.data?.message || 'Không thể cập nhật yêu cầu phục vụ.');
+      }
+    }
   };
 
   openTable = (table) => {
@@ -586,7 +644,7 @@ class ReceptionComponent extends Component {
 
   confirmPayment = () => {
     const { selectedTable, paymentMethod } = this.state;
-    if (!selectedTable || this.state.billOrders.length === 0) return;
+    if (this.state.confirmingPayment || !selectedTable || this.state.billOrders.length === 0) return;
     if (paymentMethod === 'BANK_TRANSFER' && (!this.state.vietQrUrl || !this.state.paymentQrLoaded)) {
       this.setState({ error: this.state.paymentQrError || 'Mã QR chuyển khoản chưa tải xong.' });
       return;
@@ -629,7 +687,7 @@ class ReceptionComponent extends Component {
       tables, reservations, stats, selectedTable, modal, billOrders, billLoading,
       savingReservation, completingReservation, confirmingPayment, error, reservationForm,
       reservationDate, reservationFieldErrors,
-      serviceRequests, resolvingRequestIds, serviceRequestError, tableEntryUrl, activeTab,
+      serviceRequests, serviceRequestActions, serviceRequestsLoading, serviceRequestError, tableEntryUrl, activeTab,
       customerForm, customerFieldErrors, creatingCustomer, customerError, customerSuccess, invoice, paymentMethod,
       vietQrUrl, transferMemo, paymentQrLoaded, paymentQrError
     } = this.state;
@@ -701,37 +759,48 @@ class ReceptionComponent extends Component {
         ) : (
           <>
 
-        <section className="service-requests-section" aria-live="polite">
+        <section className="service-requests-section" aria-labelledby="service-requests-title">
           <div className="service-requests-heading">
-            <div>
-              <h3>Yêu cầu phục vụ</h3>
-              <p>Yêu cầu từ khách hàng sẽ cập nhật tự động.</p>
+            <div className="service-requests-heading-main">
+              <span className="service-request-bell" aria-hidden="true" />
+              <div>
+                <h3 id="service-requests-title">Yêu cầu phục vụ</h3>
+                <p>Cập nhật tự động</p>
+              </div>
             </div>
-            <span className="service-request-count">{serviceRequests.length} đang chờ</span>
+            <span className="service-request-count" role="status">
+              {serviceRequests.filter(request => serviceRequestActions[request._id] !== 'resolved').length} đang chờ
+            </span>
           </div>
           {serviceRequestError && <div className="service-request-error" role="alert">{serviceRequestError}</div>}
-          <div className="service-request-list">
-            {serviceRequests.map(request => (
-              <article className="service-request-card" key={request._id}>
-                <div className="service-request-table">{request.tableNo}</div>
-                <div className="service-request-content">
-                  <strong>{request.content}</strong>
-                  <span>{formatTime(request.cdate)}</span>
-                </div>
-                <button
-                  type="button"
-                  className="service-request-resolve"
-                  disabled={resolvingRequestIds.includes(request._id)}
-                  onClick={() => this.resolveServiceRequest(request)}
-                >
-                  {resolvingRequestIds.includes(request._id) ? 'Đang cập nhật...' : 'Đã xử lý'}
-                </button>
-              </article>
-            ))}
-            {serviceRequests.length === 0 && !serviceRequestError && (
-              <div className="service-request-empty">Chưa có yêu cầu nào đang chờ.</div>
-            )}
-          </div>
+          <AnimatedList as="ul" className="service-request-list">
+              {serviceRequests.map(request => {
+                const action = serviceRequestActions[request._id];
+                return (
+                  <li className="service-request-card" data-request-id={request._id} data-action={action} key={request._id}>
+                    <div className="service-request-meta">
+                      <span className="service-request-table">{request.tableNo}</span>
+                      {request.cdate && <time dateTime={request.cdate}>{formatTime(request.cdate)}</time>}
+                    </div>
+                    <h4 className="service-request-content">{request.content}</h4>
+                    <button
+                      type="button"
+                      className="service-request-resolve"
+                      disabled={Boolean(action)}
+                      onClick={() => this.resolveServiceRequest(request)}
+                    >
+                      <span className="service-request-action-icon" aria-hidden="true">{action === 'saving' ? '' : '✓'}</span>
+                      {action === 'saving' ? 'Đang cập nhật…' : action === 'resolved' ? 'Hoàn tất' : 'Đã xử lý'}
+                    </button>
+                  </li>
+                );
+              })}
+              {serviceRequests.length === 0 && !serviceRequestError && (
+                <li className="service-request-empty">
+                  {serviceRequestsLoading ? 'Đang tải yêu cầu…' : 'Chưa có yêu cầu nào đang chờ.'}
+                </li>
+              )}
+          </AnimatedList>
         </section>
 
         <div className="reception-stats">
@@ -766,7 +835,7 @@ class ReceptionComponent extends Component {
                     aria-label={`${table.name}, ${this.renderTableStatus(table)}. Bấm để xem thao tác.`}
                   >
                     <span className="table-name">{table.name}</span>
-                    <span className="table-status-text">{this.renderTableStatus(table)}</span>
+                    <span className="table-status-text" key={table.status}>{this.renderTableStatus(table)}</span>
                     <span className="table-note">{table.note || '4 ghế'}</span>
                     {table.status === 'occupied' && <span className="table-action-hint">Bấm để tính tiền</span>}
                     {table.status === 'reserved' && <span className="table-action-hint">Bấm để xem lịch đặt</span>}
@@ -794,7 +863,7 @@ class ReceptionComponent extends Component {
                 />
               </label>
             </div>
-            <div className="reservation-list">
+            <AnimatedList className="reservation-list">
               {reservations.length > 0 ? reservations.map(reservation => (
                 <button
                   type="button"
@@ -814,7 +883,7 @@ class ReceptionComponent extends Component {
                   <span className="reservation-time-badge">{formatTime(reservation.reservedAt)}</span>
                 </button>
               )) : <div className="no-reservation">Chưa có lịch đặt bàn nào.</div>}
-            </div>
+            </AnimatedList>
           </section>
         </div>
           </>
@@ -916,11 +985,12 @@ class ReceptionComponent extends Component {
                     <button type="button" className="button-secondary" onClick={this.closeModal}>Đóng</button>
                     <button
                       type="button"
-                      className="button-primary"
+                      className="button-primary reception-action"
                       disabled={billLoading || billOrders.length === 0 || confirmingPayment || (paymentMethod === 'BANK_TRANSFER' && (!vietQrUrl || !paymentQrLoaded))}
                       onClick={this.confirmPayment}
                     >
-                      {confirmingPayment ? 'Đang xác nhận...' : 'Xác nhận đã nhận tiền'}
+                      {confirmingPayment && <span className="action-spinner" aria-hidden="true" />}
+                      {confirmingPayment ? 'Đang xác nhận…' : 'Xác nhận đã nhận tiền'}
                     </button>
                   </div>
                 </>
@@ -928,7 +998,7 @@ class ReceptionComponent extends Component {
 
               {modal === 'invoice' && invoice && (
                 <div className="invoice-confirmation">
-                  <div className="invoice-success-icon">✓</div>
+                  <div className="invoice-success-icon" aria-hidden="true">✓</div>
                   <span className="invoice-kicker">THANH TOÁN THÀNH CÔNG</span>
                   <h3>Hóa đơn đã sẵn sàng</h3>
                   <p className="modal-muted">{invoice.invoiceNo} · {invoice.tableName} · {new Date(invoice.paidAt).toLocaleString('vi-VN')}</p>
@@ -1059,11 +1129,12 @@ class ReceptionComponent extends Component {
                     <button type="button" className="button-secondary" onClick={this.closeModal}>Đóng</button>
                     <button
                       type="button"
-                      className="button-primary"
+                      className="button-primary reception-action"
                       disabled={!selectedReservation || completingReservation}
                       onClick={() => this.completeReservation(selectedReservation?._id)}
                     >
-                      {completingReservation ? 'Đang cập nhật...' : 'Khách đã dùng xong'}
+                      {completingReservation && <span className="action-spinner" aria-hidden="true" />}
+                      {completingReservation ? 'Đang cập nhật…' : 'Khách đã dùng xong'}
                     </button>
                   </div>
                 </>
