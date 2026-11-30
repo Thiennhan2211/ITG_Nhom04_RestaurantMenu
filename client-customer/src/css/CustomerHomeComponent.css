@@ -3,6 +3,22 @@
   min-height: 100vh;
   min-height: 100dvh;
   flex-direction: column;
+  isolation: isolate;
+}
+
+.customer-menu-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 100vh;
+  /* Keep the artwork's size steady when the mobile browser toolbar changes height. */
+  height: 100lvh;
+  background:
+    linear-gradient(120deg, #fff3de80, #fff3debd),
+    url('../assets/dong-son-drum.svg') right -11vw top 180px / clamp(420px, 67vw, 960px) auto no-repeat,
+    url('../assets/background.png') left -46px top 295px / clamp(140px, 19vw, 300px) auto no-repeat,
+    var(--customer-paper);
+  pointer-events: none;
 }
 
 .customer-header {
@@ -155,6 +171,23 @@
   .product-card:hover .product-img { transform: scale(1.05); }
 }
 
+@media (max-width: 640px), (hover: none) and (pointer: coarse) and (max-width: 950px) {
+  .customer-menu-backdrop {
+    --menu-drum-size: clamp(286px, min(114vw, 85vh), 565px);
+    background:
+      url('../assets/background.png') left -24px top 33% / clamp(122px, 35vw, 174px) auto no-repeat,
+      url('../assets/maygiua.png') right -25px bottom 12% / clamp(146px, 43vw, 218px) auto no-repeat,
+      url('../assets/dong-son-drum.svg') right calc(var(--menu-drum-size) * -.24) center / var(--menu-drum-size) auto no-repeat,
+      linear-gradient(120deg, #fff8ec, #fff0d6);
+  }
+
+  .product-card {
+    background: linear-gradient(105deg, #fffdf8ed 20%, #fffcf5db 62%, #fffaf09e);
+  }
+
+  .customer-footer { background-size: 100% 4px, 104% var(--footer-art-height); }
+}
+
 @media (max-width: 640px) {
   .customer-header {
     position: relative;
@@ -180,11 +213,7 @@
   .search-box { grid-column: 1 / -1; }
   .action-btn { padding-inline: 6px; }
   .product-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .product-card {
-    min-height: 93px;
-    background: linear-gradient(105deg, #fffdf8ed 25%, #fffcf5e0 68%, #fffaf0b8);
-  }
-  .customer-footer { background-size: 100% 4px, 104% var(--footer-art-height); }
+  .product-card { min-height: 93px; }
 }
 
 .customer-notification {
