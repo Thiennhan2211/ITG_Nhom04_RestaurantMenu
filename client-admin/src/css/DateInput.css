@@ -1,0 +1,53 @@
+.date-input {
+  position: relative;
+  min-width: 0;
+}
+
+.date-input.date-input-with-picker > input[type="text"] {
+  padding-inline-end: 40px;
+}
+
+.date-input > .date-input-calendar {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.date-input > .date-input-picker {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.date-input-picker:hover,
+.date-input-picker:focus-visible {
+  background: rgba(146, 37, 54, 0.08);
+}
+
+.date-input-picker-icon {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-top-width: 4px;
+  border-radius: 2px;
+}

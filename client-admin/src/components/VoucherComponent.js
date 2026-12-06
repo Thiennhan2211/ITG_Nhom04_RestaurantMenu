@@ -1,9 +1,12 @@
 import React, { Component } from 'react';
 import axios from 'axios';
 import MyContext from '../contexts/MyContext';
+import DateInput from './DateInput';
+import { formatDateInput, getVietnamDateString, parseDateInput } from '../utils/vietnamDate';
 import '../css/VoucherComponent.css';
 
 const tierLabels = { BRONZE: 'Đồng+', SILVER: 'Bạc+', GOLD: 'Vàng+', DIAMOND: 'Kim Cương' };
+const formatExpiryDate = (value) => value ? formatDateInput(getVietnamDateString(new Date(value))) : '';
 
 class Voucher extends Component {
   static contextType = MyContext;
@@ -59,7 +62,7 @@ class Voucher extends Component {
       cmbDiscountType: item.discountType || 'amount',
       txtMinOrder: item.minOrder || 0,
       cmbMinimumTier: item.minimumTier || 'BRONZE',
-      txtExpiryDate: item.expiryDate ? item.expiryDate.split('T')[0] : '',
+      txtExpiryDate: formatExpiryDate(item.expiryDate),
       txtDescription: item.description || '',
       isEdit: true
     });
@@ -90,6 +93,16 @@ class Voucher extends Component {
       return;
     }
 
+    const expiryDate = parseDateInput(txtExpiryDate);
+    if (!expiryDate) {
+      this.triggerToast('Vui lòng nhập ngày hết hạn hợp lệ theo dạng dd/mm/yyyy.');
+      return;
+    }
+    if (!isEdit && expiryDate < getVietnamDateString()) {
+      this.triggerToast('Ngày hết hạn không thể ở quá khứ.');
+      return;
+    }
+
     const voucherObj = {
       code: txtCode,
       title: txtTitle,
@@ -97,7 +110,7 @@ class Voucher extends Component {
       discountType: cmbDiscountType,
       minOrder: parseFloat(txtMinOrder || 0),
       minimumTier: cmbMinimumTier,
-      expiryDate: txtExpiryDate,
+      expiryDate,
       description: txtDescription,
       status: 'Active'
     };
@@ -220,12 +233,13 @@ class Voucher extends Component {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Ngày hết hạn *</label>
-                <input
-                  type="date"
+                <label className="form-label" htmlFor="voucher-expiry-date">Ngày hết hạn *</label>
+                <DateInput
+                  id="voucher-expiry-date"
                   className="form-input"
                   value={txtExpiryDate}
-                  onChange={(e) => this.setState({ txtExpiryDate: e.target.value })}
+                  min={isEdit ? undefined : getVietnamDateString()}
+                  onChange={(txtExpiryDate) => this.setState({ txtExpiryDate })}
                 />
               </div>
 
@@ -287,10 +301,7 @@ class Voucher extends Component {
                       ? `${item.discount}%` 
                       : `${(item.discount || 0).toLocaleString('vi-VN')} đ`;
 
-                    // Định dạng ngày/tháng/năm
-                    const formattedDate = item.expiryDate 
-                      ? new Date(item.expiryDate).toLocaleDateString('vi-VN') 
-                      : 'N/A';
+                    const formattedDate = formatExpiryDate(item.expiryDate) || 'N/A';
 
                     return (
                       <tr key={item._id}>

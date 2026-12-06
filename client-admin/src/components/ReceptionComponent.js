@@ -2,36 +2,28 @@ import React, { Component } from 'react';
 import axios from 'axios';
 import { NavLink } from 'react-router-dom';
 import { getTableEntryUrl } from '../utils/customerAppUrl';
+import { formatDateInput, getVietnamDateString, parseDateInput } from '../utils/vietnamDate';
 import AnimatedList, { listExitDuration, prefersReducedMotion } from './AnimatedList';
+import DateInput from './DateInput';
 import '../css/ReceptionComponent.css';
 
-const localDateString = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(date);
-  const year = parts.find(part => part.type === 'year')?.value;
-  const month = parts.find(part => part.type === 'month')?.value;
-  const day = parts.find(part => part.type === 'day')?.value;
-  return `${year}-${month}-${day}`;
-};
+const hours = Array.from({ length: 24 }, (_, value) => String(value).padStart(2, '0'));
+const minutes = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, '0'));
+const emptyReservationForm = (serviceDate) => ({
+  customerName: '', customerPhone: '', guests: '2', serviceDate: formatDateInput(serviceDate), hour: '', minute: ''
+});
 
-const isValidDateString = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-  if (!match) return false;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toISOString().slice(0, 10) === value;
-};
-
-const normalizeReservationName = (value) => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+const normalizePersonName = (value) => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ');
 const reservationNamePattern = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u;
 const isValidPersonName = (value) => {
-  const name = normalizeReservationName(value);
+  const name = normalizePersonName(value);
   const letters = name.replace(/[^\p{L}\p{M}]/gu, '');
   return name.length <= 100 && reservationNamePattern.test(name) && Array.from(letters).length >= 2;
 };
+const getReservedAt = (serviceDate, { hour, minute }) => new Date(`${serviceDate}T${hour}:${minute}:00+07:00`);
 const getReservationFieldErrors = (form) => {
   const errors = {};
-  const customerName = normalizeReservationName(form.customerName);
+  const customerName = normalizePersonName(form.customerName);
   if (!customerName) errors.customerName = 'Vui lòng nhập tên khách hàng.';
   else if (!isValidPersonName(customerName)) {
     errors.customerName = 'Tên cần có ít nhất 2 chữ và không chứa số hoặc ký tự đặc biệt.';
@@ -41,16 +33,14 @@ const getReservationFieldErrors = (form) => {
     errors.customerPhone = 'Số điện thoại phải có 10 chữ số và bắt đầu bằng số 0.';
   }
 
-  const validDate = isValidDateString(form.serviceDate);
-  if (!validDate) errors.serviceDate = 'Vui lòng chọn ngày hợp lệ.';
-  else if (form.serviceDate < localDateString()) errors.serviceDate = 'Ngày đặt bàn không thể ở quá khứ.';
+  const serviceDate = parseDateInput(form.serviceDate);
+  if (!serviceDate) errors.serviceDate = 'Vui lòng nhập ngày hợp lệ theo dạng dd/mm/yyyy.';
+  else if (serviceDate < getVietnamDateString()) errors.serviceDate = 'Ngày đặt bàn không thể ở quá khứ.';
 
-  if (!form.time) errors.time = 'Vui lòng chọn giờ đặt bàn.';
-  else if (validDate) {
-    const reservedAt = new Date(`${form.serviceDate}T${form.time}:00+07:00`);
-    if (Number.isNaN(reservedAt.getTime()) || reservedAt.getTime() <= Date.now()) {
-      errors.time = 'Giờ đặt bàn phải ở tương lai.';
-    }
+  if (!hours.includes(form.hour) || !minutes.includes(form.minute)) {
+    errors.time = 'Vui lòng chọn giờ và phút đặt bàn.';
+  } else if (serviceDate && getReservedAt(serviceDate, form).getTime() <= Date.now()) {
+    errors.time = 'Giờ đặt bàn phải ở tương lai.';
   }
 
   const guests = Number(form.guests);
@@ -79,9 +69,8 @@ const toppingPrices = {
   'Chả chay': 5000
 };
 const formatTime = (value) => value
-  ? new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+  ? new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Ho_Chi_Minh' })
   : '';
-const formatServiceDate = (value) => isValidDateString(value) ? value.split('-').reverse().join('/') : '';
 const getQrImageUrl = (url) => {
   const qrUrl = new URL('https://api.qrserver.com/v1/create-qr-code/');
   qrUrl.searchParams.set('size', '320x320');
@@ -108,6 +97,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, character => ({
 class ReceptionComponent extends Component {
   constructor(props) {
     super(props);
+    const today = getVietnamDateString();
     this.state = {
       tables: Array.from({ length: 12 }, (_, index) => ({
         id: index + 1,
@@ -118,7 +108,8 @@ class ReceptionComponent extends Component {
         note: '4 ghế'
       })),
       reservations: [],
-      reservationDate: localDateString(),
+      reservationDate: today,
+      reservationDateInput: formatDateInput(today),
       serviceRequests: [],
       serviceRequestActions: {},
       serviceRequestsLoading: true,
@@ -145,7 +136,7 @@ class ReceptionComponent extends Component {
       customerSuccess: '',
       invoice: null,
       tableEntryUrl: '',
-      reservationForm: { customerName: '', customerPhone: '', guests: '2', serviceDate: localDateString(), time: '' },
+      reservationForm: emptyReservationForm(today),
       reservationFieldErrors: {}
     };
   }
@@ -182,7 +173,7 @@ class ReceptionComponent extends Component {
   });
 
 
-  fetchReceptionData = (date = this.state.reservationDate || localDateString()) => {
+  fetchReceptionData = (date = this.state.reservationDate) => {
     this.fetchServiceRequests();
     const fetchId = ++this.tablesFetchId;
     axios.get(`/api/admin/tables-status?date=${encodeURIComponent(date)}`, this.apiConfig())
@@ -296,18 +287,22 @@ class ReceptionComponent extends Component {
 
     this.setState({
       modal: 'reserve',
-      reservationForm: {
-        customerName: '', customerPhone: '', guests: '2',
-        serviceDate: this.state.reservationDate || localDateString(), time: ''
-      },
+      reservationForm: emptyReservationForm(this.state.reservationDate),
       reservationFieldErrors: {}
     });
   };
 
-  handleReservationDateChange = (event) => {
-    const reservationDate = event.target.value;
-    if (!isValidDateString(reservationDate) || reservationDate < localDateString()) return;
-    this.setState({ reservationDate }, () => this.fetchReceptionData(reservationDate));
+  handleReservationDateChange = (reservationDateInput) => {
+    const reservationDate = parseDateInput(reservationDateInput);
+    if (!reservationDate || reservationDate < getVietnamDateString() || reservationDate === this.state.reservationDate) {
+      this.setState({ reservationDateInput });
+      return;
+    }
+    this.setState({ reservationDate, reservationDateInput }, () => this.fetchReceptionData(reservationDate));
+  };
+
+  resetReservationDateInput = () => {
+    this.setState(({ reservationDate }) => ({ reservationDateInput: formatDateInput(reservationDate) }));
   };
 
   openTableQr = (table) => {
@@ -443,13 +438,7 @@ class ReceptionComponent extends Component {
     const { name, value } = event.target;
     let nextValue = value;
     let fieldError = '';
-    if (name === 'customerName') {
-      const normalized = value.normalize('NFC');
-      if (/[^\p{L}\p{M}\s.'’-]/u.test(normalized)) {
-        fieldError = 'Tên chỉ được nhập chữ, dấu cách, dấu nháy, dấu chấm hoặc gạch nối.';
-      }
-      nextValue = normalized.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').replace(/\s{2,}/g, ' ').slice(0, 100);
-    } else if (name === 'customerPhone') {
+    if (name === 'customerPhone') {
       const hasInvalidCharacters = /[^0-9\s()+-]/.test(value);
       const digits = value.replace(/\D/g, '');
       nextValue = digits.slice(0, 15);
@@ -459,9 +448,14 @@ class ReceptionComponent extends Component {
         fieldError = 'Số điện thoại phải bắt đầu bằng số 0.';
       }
     }
+    this.setReservationField(name, nextValue, fieldError);
+  };
+
+  setReservationField = (name, value, error = '') => {
+    const errorField = name === 'hour' || name === 'minute' ? 'time' : name;
     this.setState(state => ({
-      reservationForm: { ...state.reservationForm, [name]: nextValue },
-      reservationFieldErrors: { ...state.reservationFieldErrors, [name]: fieldError },
+      reservationForm: { ...state.reservationForm, [name]: value },
+      reservationFieldErrors: { ...state.reservationFieldErrors, [errorField]: error },
       error: ''
     }));
   };
@@ -482,21 +476,22 @@ class ReceptionComponent extends Component {
       return;
     }
 
-    const reservedAt = new Date(`${reservationForm.serviceDate}T${reservationForm.time}:00+07:00`);
+    const serviceDate = parseDateInput(reservationForm.serviceDate);
+    const reservedAt = getReservedAt(serviceDate, reservationForm);
     this.setState({ savingReservation: true, error: '' });
     axios.post('/api/admin/reservations', {
       tableNo: selectedTable.id,
-      customerName: normalizeReservationName(reservationForm.customerName),
+      customerName: normalizePersonName(reservationForm.customerName),
       customerPhone: reservationForm.customerPhone,
       guests: Number(reservationForm.guests),
       reservedAt: reservedAt.toISOString(),
-      serviceDate: reservationForm.serviceDate
+      serviceDate
     }, this.apiConfig())
       .then(() => {
         this.setState({
           modal: '', selectedTable: null, savingReservation: false,
-          reservationDate: reservationForm.serviceDate, reservationFieldErrors: {}
-        }, () => this.fetchReceptionData(reservationForm.serviceDate));
+          reservationDate: serviceDate, reservationDateInput: formatDateInput(serviceDate), reservationFieldErrors: {}
+        }, () => this.fetchReceptionData(serviceDate));
       })
       .catch((err) => this.setState({
         savingReservation: false,
@@ -534,13 +529,7 @@ class ReceptionComponent extends Component {
     const { name, value } = event.target;
     let nextValue = value;
     let fieldError = '';
-    if (name === 'name') {
-      const normalized = value.normalize('NFC');
-      if (/[^\p{L}\p{M}\s.'’-]/u.test(normalized)) {
-        fieldError = 'Họ tên chỉ được nhập chữ, dấu cách, dấu nháy, dấu chấm hoặc gạch nối.';
-      }
-      nextValue = normalized.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').replace(/\s{2,}/g, ' ').slice(0, 100);
-    } else if (name === 'phone') {
+    if (name === 'phone') {
       const hasInvalidCharacters = /[^0-9\s()+-]/.test(value);
       const digits = value.replace(/\D/g, '');
       nextValue = digits.slice(0, 15);
@@ -589,7 +578,7 @@ class ReceptionComponent extends Component {
     this.setState({ creatingCustomer: true, customerError: '', customerSuccess: '' });
     axios.post('/api/admin/reception/customers', {
       ...customerForm,
-      name: normalizeReservationName(customerForm.name),
+      name: normalizePersonName(customerForm.name),
       phone: String(customerForm.phone).replace(/\D/g, ''),
       rating: Number(customerForm.rating)
     }, this.apiConfig())
@@ -686,7 +675,7 @@ class ReceptionComponent extends Component {
     const {
       tables, reservations, stats, selectedTable, modal, billOrders, billLoading,
       savingReservation, completingReservation, confirmingPayment, error, reservationForm,
-      reservationDate, reservationFieldErrors,
+      reservationDateInput, reservationFieldErrors,
       serviceRequests, serviceRequestActions, serviceRequestsLoading, serviceRequestError, tableEntryUrl, activeTab,
       customerForm, customerFieldErrors, creatingCustomer, customerError, customerSuccess, invoice, paymentMethod,
       vietQrUrl, transferMemo, paymentQrLoaded, paymentQrError
@@ -852,16 +841,16 @@ class ReceptionComponent extends Component {
           <section className="reservation-section">
             <div className="reservation-section-heading">
               <h3>Lịch đặt bàn</h3>
-              <label className="reservation-date-filter">
-                Ngày xem
-                <input
-                  type="date"
-                  value={reservationDate}
-                  min={localDateString()}
+              <div className="reservation-date-filter">
+                <label htmlFor="reservation-view-date">Ngày xem</label>
+                <DateInput
+                  id="reservation-view-date"
+                  value={reservationDateInput}
+                  min={getVietnamDateString()}
                   onChange={this.handleReservationDateChange}
-                  aria-label="Chọn ngày xem lịch đặt bàn"
+                  onBlur={this.resetReservationDateInput}
                 />
-              </label>
+              </div>
             </div>
             <AnimatedList className="reservation-list">
               {reservations.length > 0 ? reservations.map(reservation => (
@@ -1054,21 +1043,20 @@ class ReceptionComponent extends Component {
                       />
                       {reservationFieldErrors.customerPhone && <span id="reservation-phone-error" className="reservation-field-error" role="alert">{reservationFieldErrors.customerPhone}</span>}
                     </label>
-                    <label>
-                      Ngày đặt bàn
-                      <input
-                        name="serviceDate"
-                        type="date"
+                    <div className="reservation-date-field">
+                      <label htmlFor="reservation-service-date">Ngày đặt bàn</label>
+                      <DateInput
+                        id="reservation-service-date"
                         value={reservationForm.serviceDate}
-                        min={localDateString()}
-                        onChange={this.updateReservationForm}
+                        min={getVietnamDateString()}
+                        onChange={(value) => this.setReservationField('serviceDate', value)}
                         onBlur={() => this.validateReservationField('serviceDate')}
                         required
                         aria-invalid={Boolean(reservationFieldErrors.serviceDate)}
                         aria-describedby="reservation-date-error"
                       />
                       {reservationFieldErrors.serviceDate && <span id="reservation-date-error" className="reservation-field-error" role="alert">{reservationFieldErrors.serviceDate}</span>}
-                    </label>
+                    </div>
                     <div className="reservation-form-row">
                       <label>
                         Số khách
@@ -1086,20 +1074,44 @@ class ReceptionComponent extends Component {
                         />
                         {reservationFieldErrors.guests && <span id="reservation-guests-error" className="reservation-field-error" role="alert">{reservationFieldErrors.guests}</span>}
                       </label>
-                      <label>
-                        Giờ đặt
-                        <input
-                          name="time"
-                          type="time"
-                          value={reservationForm.time}
-                          onChange={this.updateReservationForm}
-                          onBlur={() => this.validateReservationField('time')}
-                          required
-                          aria-invalid={Boolean(reservationFieldErrors.time)}
-                          aria-describedby="reservation-time-error"
-                        />
+                      <div
+                        className="reservation-time-field"
+                        role="group"
+                        aria-labelledby="reservation-time-label"
+                        onBlur={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget)) this.validateReservationField('time');
+                        }}
+                      >
+                        <span id="reservation-time-label">Giờ đặt</span>
+                        <div className="reservation-time-selects">
+                          <select
+                            name="hour"
+                            value={reservationForm.hour}
+                            onChange={this.updateReservationForm}
+                            required
+                            aria-label="Giờ"
+                            aria-invalid={Boolean(reservationFieldErrors.time)}
+                            aria-describedby="reservation-time-error"
+                          >
+                            <option value="">Giờ</option>
+                            {hours.map(hour => <option key={hour} value={hour}>{hour}</option>)}
+                          </select>
+                          <span aria-hidden="true">:</span>
+                          <select
+                            name="minute"
+                            value={reservationForm.minute}
+                            onChange={this.updateReservationForm}
+                            required
+                            aria-label="Phút"
+                            aria-invalid={Boolean(reservationFieldErrors.time)}
+                            aria-describedby="reservation-time-error"
+                          >
+                            <option value="">Phút</option>
+                            {minutes.map(minute => <option key={minute} value={minute}>{minute}</option>)}
+                          </select>
+                        </div>
                         {reservationFieldErrors.time && <span id="reservation-time-error" className="reservation-field-error" role="alert">{reservationFieldErrors.time}</span>}
-                      </label>
+                      </div>
                     </div>
                     {error && <div className="reception-error">{error}</div>}
                     <div className="modal-actions">
@@ -1120,7 +1132,7 @@ class ReceptionComponent extends Component {
                       <p><strong>Khách hàng:</strong> {selectedReservation.customerName}</p>
                       <p><strong>Số điện thoại:</strong> {selectedReservation.customerPhone}</p>
                       <p><strong>Số khách:</strong> {selectedReservation.guests}</p>
-                      <p><strong>Ngày đặt:</strong> {formatServiceDate(selectedReservation.serviceDate)}</p>
+                      <p><strong>Ngày đặt:</strong> {formatDateInput(selectedReservation.serviceDate)}</p>
                       <p><strong>Giờ đặt:</strong> {formatTime(selectedReservation.reservedAt)}</p>
                     </div>
                   ) : <p className="modal-muted">Không tìm thấy thông tin lịch đặt bàn.</p>}
