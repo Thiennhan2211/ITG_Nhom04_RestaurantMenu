@@ -945,6 +945,91 @@ router.get('/accounts', JwtUtil.requireRole('admin'), async (req, res) => {
   }
 });
 
+router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), async (req, res) => {
+  const { accountType, id } = req.params;
+  const requestedRole = typeof req.body?.role === 'string' ? req.body.role.trim() : '';
+  const role = requestedRole ? normalizeAccountRole(requestedRole) : null;
+  if (!['customer', 'staff'].includes(accountType) || !mongoose.Types.ObjectId.isValid(id) || !role) {
+    return res.status(400).json({ success: false, message: 'Thông tin tài khoản hoặc quyền không hợp lệ.' });
+  }
+
+  try {
+    const convertsStaffToCustomer = accountType === 'staff' && role === 'customer';
+    const result = await mongoose.connection.transaction(async (session) => {
+      const query = findManagedAccount(accountType, id).session(session);
+      if (convertsStaffToCustomer) query.select('+password');
+      const account = await query;
+      if (!account) {
+        return { status: 404, message: 'Không tìm thấy tài khoản.' };
+      }
+      if (Number(account.active) === 0) {
+        return { status: 409, message: 'Hãy mở khóa tài khoản trước khi thay đổi quyền.' };
+      }
+
+      const actorType = req.decoded.accountType || 'staff';
+      if (String(account._id) === String(req.decoded.id) && accountType === actorType && role !== 'admin') {
+        return { status: 409, message: 'Bạn không thể tự hạ quyền tài khoản đang đăng nhập.' };
+      }
+
+      const currentRole = normalizeAccountRole(account.role || (accountType === 'staff' ? 'admin' : 'customer'));
+      if (role === currentRole && !convertsStaffToCustomer) {
+        return { _id: account._id, accountType, role };
+      }
+
+      if (currentRole === 'admin' && role !== 'admin') {
+        const staffAdmins = await Admin.countDocuments({
+          active: { $ne: 0 },
+          $or: [{ role: 'admin' }, { role: { $exists: false } }, { role: null }, { role: '' }]
+        }).session(session);
+        const customerAdmins = await Customer.countDocuments({
+          ...registeredCustomerFilter, role: 'admin', active: { $ne: 0 }
+        }).session(session);
+        if (staffAdmins + customerAdmins <= 1) {
+          return { status: 409, message: 'Hệ thống cần giữ lại ít nhất một quản trị viên.' };
+        }
+      }
+
+      const authVersion = Number(account.authVersion || 0) + 1;
+      if (convertsStaffToCustomer) {
+        const { _id, username, password, name, address, phone, email, cdate } = account.toObject();
+        if (!username || !password) {
+          return { status: 409, message: 'Tài khoản thiếu thông tin đăng nhập để chuyển sang khách hàng.' };
+        }
+
+        const usernamePattern = new RegExp('^' + escapeRegex(username) + '$', 'i');
+        const conflict = await Customer.exists({ $or: [{ _id }, { username: usernamePattern }] }).session(session);
+        if (conflict) {
+          return { status: 409, message: 'Không thể chuyển tài khoản vì thông tin đăng nhập đã được sử dụng.' };
+        }
+
+        const deletion = await account.deleteOne({ session });
+        if (deletion.deletedCount !== 1) {
+          return { status: 409, message: 'Tài khoản vừa thay đổi. Vui lòng tải lại và thử lại.' };
+        }
+        const customer = new Customer({
+          _id, username, password, name, address, phone, email, cdate: cdate || new Date(),
+          role, authVersion, active: 1
+        });
+        await customer.save({ session });
+        return { _id, accountType: 'customer', role };
+      }
+
+      account.role = role;
+      account.authVersion = authVersion;
+      await account.save({ session });
+      return { _id: account._id, accountType, role };
+    });
+
+    if (result.status) {
+      return res.status(result.status).json({ success: false, message: result.message });
+    }
+    return res.json({ success: true, account: result });
+  } catch (error) {
+    console.error('Update account role error:', error);
+    return res.status(500).json({ success: false, message: 'Không thể cập nhật quyền tài khoản.' });
+  }
+});
+
 router.put('/accounts/:accountType/:id', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
     const { accountType, id } = req.params;
