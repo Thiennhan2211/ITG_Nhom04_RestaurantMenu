@@ -1248,6 +1248,9 @@ router.post('/vouchers', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
     const payload = buildVoucherPayload(req.body);
     if (payload.error) return res.status(400).json({ success: false, message: payload.error });
+    if (payload.expiryDate < new Date()) {
+      return res.status(400).json({ success: false, message: 'Ngày hết hạn không thể ở quá khứ.' });
+    }
     const duplicate = await Voucher.findOne({ code: new RegExp(`^${escapeRegex(payload.code)}$`, 'i') });
     if (duplicate) return res.status(409).json({ success: false, message: 'Mã voucher này đã tồn tại.' });
     const newVoucher = new Voucher(payload);
