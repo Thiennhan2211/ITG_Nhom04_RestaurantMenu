@@ -296,7 +296,7 @@
 .reservation-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reservation-section-heading h3 { margin: 0; }
 .reservation-date-filter { display: flex; align-items: center; gap: 8px; color: var(--reception-muted); font-size: 12px; font-weight: 700; }
-.reservation-date-filter input { min-width: 145px; padding: 8px 9px; border: 1px solid var(--reception-line); border-radius: 8px; background: #fff; color: var(--reception-ink); font: inherit; }
+.reservation-date-filter input[type="text"] { width: 145px; box-sizing: border-box; padding: 8px 9px; border: 1px solid var(--reception-line); border-radius: 8px; background: #fff; color: var(--reception-ink); font: inherit; }
 .reservation-date-filter input:focus { outline: 2px solid rgba(140, 74, 62, 0.18); border-color: #922536; }
 
 .table-grid {
@@ -447,12 +447,13 @@
 .bill-payment-method select { min-width: 175px; padding: 9px 10px; border: 1px solid var(--reception-line); border-radius: 8px; background: #fff; color: inherit; font: inherit; }
 
 .reservation-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
-.reservation-form label { display: flex; flex: 1; flex-direction: column; gap: 6px; color: var(--reception-ink); font-size: 14px; font-weight: 700; }
-.reservation-form input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #f8ecee; border-radius: 9px; font: inherit; }
-.reservation-form input:focus { outline: 2px solid rgba(140, 74, 62, 0.18); border-color: #922536; }
-.reservation-form input[aria-invalid="true"] { border-color: #bd3e39; background: #fffafa; }
+.reservation-form label, .reservation-date-field, .reservation-time-field { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 6px; color: var(--reception-ink); font-size: 14px; font-weight: 700; }
+.reservation-form input, .reservation-form select { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #f8ecee; border-radius: 9px; font: inherit; }
+.reservation-form input:focus, .reservation-form select:focus { outline: 2px solid rgba(140, 74, 62, 0.18); border-color: #922536; }
+.reservation-form input[aria-invalid="true"], .reservation-form select[aria-invalid="true"] { border-color: #bd3e39; background: #fffafa; }
 .reservation-field-error { color: #b12f34; font-size: 12px; font-weight: 500; line-height: 1.4; }
 .reservation-form-row { display: flex; gap: 14px; }
+.reservation-time-selects { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .reservation-details { padding: 6px 0; color: var(--reception-ink); }
 .reservation-details p { margin: 10px 0; }
 
