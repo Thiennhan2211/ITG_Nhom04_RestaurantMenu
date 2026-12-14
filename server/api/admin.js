@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const JwtUtil = require('../utils/JwtUtil');
 const { Admin, Category, Product, Order, Customer, Voucher, TableRequest, Reservation } = require('../models/Models');
 const { createProductUploadSignature } = require('../utils/CloudinaryUtil');
+const { hashPassword, matchesPassword, registeredCustomerFilter } = require('../utils/CustomerPassword');
+const { requestReset, completeReset, resetManagedPassword } = require('./customerPassword');
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const personNamePattern = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u;
@@ -203,7 +205,8 @@ router.post('/customer-register', async (req, res) => {
     const newCustomer = new Customer({
       phone,
       username,
-      password,
+      password: await hashPassword(String(password)),
+      passwordHashed: true,
       email,
       cdate: new Date(),
       active: 1 
@@ -232,14 +235,20 @@ router.post('/login', async (req, res) => {
     let assignedRole = adminUser ? normalizeAccountRole(adminUser.role || 'admin') : null;
 
     if (!adminUser) {
-      foundUser = await Customer.findOne({
+      const candidates = await Customer.find({
         $or: [
           { username: usernamePattern },
           { phone: username }
         ],
-        password,
+        ...registeredCustomerFilter,
         active: { $ne: 0 }
-      });
+      }).select('+password +passwordHashed');
+      for (const candidate of candidates) {
+        if (await matchesPassword(password, candidate)) {
+          foundUser = candidate;
+          break;
+        }
+      }
       if (foundUser) assignedRole = normalizeAccountRole(foundUser.role || 'customer');
     }
 
@@ -283,6 +292,9 @@ router.post('/guest-session', (req, res) => {
     username: name
   });
 });
+
+router.post('/customer-password/forgot', requestReset);
+router.post('/customer-password/reset', completeReset);
 
 router.use(JwtUtil.checkToken);
 
@@ -818,8 +830,6 @@ router.post('/customer-vouchers/validate', JwtUtil.requireRole('customer'), asyn
 });
 
 // 4. KHÁCH HÀNG (CUSTOMER)
-const registeredCustomerFilter = { password: { $exists: true, $nin: [null, ''] } };
-
 const findManagedAccount = (accountType, id) => accountType === 'customer'
   ? Customer.findOne({ _id: id, ...registeredCustomerFilter })
   : Admin.findById(id);
@@ -1007,7 +1017,8 @@ router.put('/accounts/:accountType/:id/role', JwtUtil.requireRole('admin'), asyn
           return { status: 409, message: 'Tài khoản vừa thay đổi. Vui lòng tải lại và thử lại.' };
         }
         const customer = new Customer({
-          _id, username, password, name, address, phone, email, cdate: cdate || new Date(),
+          _id, username, password: await hashPassword(password), passwordHashed: true,
+          name, address, phone, email, cdate: cdate || new Date(),
           role, authVersion, active: 1
         });
         await customer.save({ session });
@@ -1108,6 +1119,8 @@ router.put('/accounts/:accountType/:id', JwtUtil.requireRole('admin'), async (re
     return res.status(500).json({ success: false, message: 'Không thể cập nhật thông tin tài khoản.' });
   }
 });
+router.put('/accounts/customer/:id/password', JwtUtil.requireRole('admin'), resetManagedPassword);
+
 router.delete('/accounts/:accountType/:id', JwtUtil.requireRole('admin'), async (req, res) => {
   try {
     const { accountType, id } = req.params;
@@ -1299,7 +1312,8 @@ router.post('/reception/customers', JwtUtil.requireRole('receptionist'), async (
   }
 
   const customer = await Customer.create({
-    name, phone, username, password, email, rating, review, cdate: new Date(), active: 1
+    name, phone, username, password: await hashPassword(password), passwordHashed: true,
+    email, rating, review, cdate: new Date(), active: 1
   });
   return res.status(201).json({
     success: true,

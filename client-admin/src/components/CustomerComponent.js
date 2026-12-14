@@ -38,6 +38,8 @@ class Customer extends Component {
       selectedAccount: null,
       isEditing: false,
       savingDetail: false,
+      isResettingPassword: false,
+      savingPassword: false,
       confirmDelete: false,
       deletingAccount: false,
       editForm: {
@@ -136,6 +138,7 @@ class Customer extends Component {
     this.setState({
       selectedAccount: account,
       isEditing: startEditing,
+      isResettingPassword: false,
       confirmDelete: false,
       deletingAccount: false,
       editForm: {
@@ -149,10 +152,38 @@ class Customer extends Component {
   };
 
   closeAccountDetail = () => {
+    if (this.state.savingPassword) return;
     this.setState({
       selectedAccount: null,
-      isEditing: false
+      isEditing: false,
+      isResettingPassword: false
     });
+  };
+
+  saveCustomerPassword = async (event) => {
+    event.preventDefault();
+    const { selectedAccount, savingPassword } = this.state;
+    if (savingPassword || selectedAccount?.accountKind !== 'customer') return;
+
+    const fields = new FormData(event.currentTarget);
+    const password = fields.get('password');
+    if (password !== fields.get('confirmPassword')) {
+      this.showToast('Mật khẩu nhập lại không khớp.', 'error');
+      return;
+    }
+
+    this.setState({ savingPassword: true });
+    try {
+      await axios.put(`/api/admin/accounts/customer/${selectedAccount._id}/password`, { password }, {
+        headers: { 'x-access-token': this.context.token }
+      });
+      this.setState({ isResettingPassword: false });
+      this.showToast('Đã đặt mật khẩu mới. Khách cần đăng nhập lại.');
+    } catch (error) {
+      this.showToast(error.response?.data?.message || 'Không thể đặt lại mật khẩu.', 'error');
+    } finally {
+      this.setState({ savingPassword: false });
+    }
   };
 
   handleEditChange = (field, value) => {
@@ -233,7 +264,8 @@ deleteAccount = async () => {
     const {
       accounts, page, pages, total, roleFilter, tierFilter, searchTerm,
       summary, loading, updatingAccountId, toast,
-      selectedAccount, isEditing, savingDetail, confirmDelete, deletingAccount, editForm
+      selectedAccount, isEditing, savingDetail, isResettingPassword, savingPassword,
+      confirmDelete, deletingAccount, editForm
     } = this.state;
 
     const tiers = summary.tiers || {};
@@ -394,18 +426,44 @@ deleteAccount = async () => {
         {/* Modal / Panel Chi tiết & Chỉnh sửa tài khoản */}
         {selectedAccount && (
           <div className="accounts-detail-backdrop" onClick={this.closeAccountDetail}>
-            <div className="accounts-detail-modal" onClick={e => e.stopPropagation()}>
+            <div className="accounts-detail-modal" role="dialog" aria-modal="true" aria-labelledby="account-detail-title" onClick={e => e.stopPropagation()}>
               <div className="accounts-detail-header">
                 <div>
                   <span className="accounts-eyebrow">
                     {selectedAccount.accountKind === 'staff' ? 'HỒ SƠ NHÂN VIÊN' : 'HỒ SƠ KHÁCH HÀNG'}
                   </span>
-                  <h2>{selectedAccount.name || selectedAccount.username || selectedAccount.phone || 'Chi tiết tài khoản'}</h2>
+                  <h2 id="account-detail-title">{selectedAccount.name || selectedAccount.username || selectedAccount.phone || 'Chi tiết tài khoản'}</h2>
                 </div>
-                <button type="button" className="accounts-detail-close" onClick={this.closeAccountDetail} aria-label="Đóng">×</button>
+                <button type="button" className="accounts-detail-close" onClick={this.closeAccountDetail} disabled={savingPassword} aria-label="Đóng">×</button>
               </div>
 
-              {!isEditing ? (
+              {isResettingPassword ? (
+                <form className="accounts-detail-form" onSubmit={this.saveCustomerPassword}>
+                  <div className="accounts-detail-grid">
+                    <div className="accounts-detail-item accounts-detail-full">
+                      <span>Tên đăng nhập</span>
+                      <strong>{selectedAccount.username || 'Chưa có'}</strong>
+                    </div>
+                    <label className="accounts-form-field">
+                      <span>Mật khẩu mới</span>
+                      <input name="password" type="password" autoComplete="new-password" required
+                        minLength={6} maxLength={128} placeholder="Ít nhất 6 ký tự" disabled={savingPassword} />
+                    </label>
+                    <label className="accounts-form-field">
+                      <span>Nhập lại mật khẩu mới</span>
+                      <input name="confirmPassword" type="password" autoComplete="new-password" required
+                        maxLength={128} disabled={savingPassword} />
+                    </label>
+                  </div>
+                  <div className="accounts-detail-footer">
+                    <button type="button" className="accounts-btn-secondary" disabled={savingPassword}
+                      onClick={() => this.setState({ isResettingPassword: false })}>Hủy</button>
+                    <button type="submit" className="accounts-btn-primary" disabled={savingPassword}>
+                      {savingPassword ? 'Đang lưu…' : 'Lưu mật khẩu mới'}
+                    </button>
+                  </div>
+                </form>
+              ) : !isEditing ? (
                 <div className="accounts-detail-body">
                   <div className="accounts-detail-grid">
                     <div className="accounts-detail-item">
@@ -498,6 +556,11 @@ deleteAccount = async () => {
 
   <div className="accounts-footer-right">
     <button type="button" className="accounts-btn-secondary" onClick={this.closeAccountDetail}>Đóng</button>
+    {selectedAccount.accountKind === 'customer' && (
+      <button type="button" className="accounts-btn-secondary" onClick={() => this.setState({ isResettingPassword: true, confirmDelete: false })}>
+        Đặt lại mật khẩu
+      </button>
+    )}
     <button type="button" className="accounts-btn-primary" onClick={() => this.openAccountDetail(selectedAccount, true)}>
       Chỉnh sửa thông tin
     </button>
