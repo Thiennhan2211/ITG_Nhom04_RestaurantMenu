@@ -89,7 +89,7 @@ function Login() {
   };
 
   const tableNumber = getTableContext();
-  const registerUrl = tableNumber ? `/admin/register?table=${tableNumber}` : '/admin/register';
+  const tableQuery = tableNumber ? `?table=${tableNumber}` : '';
 
   return (
     <AuthLayout>
@@ -148,7 +148,8 @@ function Login() {
         </form>}
 
         {loginMode === 'account' && <div className="switch-auth">
-          Bạn chưa có tài khoản? <Link to={registerUrl}>Đăng ký</Link>
+          <Link to={`/admin/forgot-password${tableQuery}`}>Quên mật khẩu?</Link>
+          <div>Bạn chưa có tài khoản? <Link to={`/admin/register${tableQuery}`}>Đăng ký</Link></div>
         </div>}
     </AuthLayout>
   );

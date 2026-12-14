@@ -2,6 +2,7 @@ import React, { Component, useEffect } from 'react';
 import MyContext from '../contexts/MyContext';
 import Menu from './MenuComponent';
 import Login from './LoginComponent';
+import PasswordRecovery from './PasswordRecoveryComponent';
 import Reception from './ReceptionComponent';
 import Kitchen from './KitchenComponent';
 import KitchenMenu from './KitchenMenuComponent';
@@ -38,6 +39,8 @@ class Main extends Component {
           {/* Đưa route /register ra ngoài để ai cũng có thể vào xem form đăng ký */}
           <Route path="/register" element={<Register />} />
           <Route path="/admin/register" element={<Register />} />
+          <Route path="/admin/forgot-password" element={<PasswordRecovery key="forgot" />} />
+          <Route path="/admin/reset-password" element={<PasswordRecovery key="reset" reset />} />
 
           {/* Nếu chưa đăng nhập hoặc sai role thì hiển thị trang Login */}
           {!token || !recognizedRoles.includes(role) ? (
