@@ -74,10 +74,20 @@ const OrderSchema = new mongoose.Schema({
   cdate: { type: Date, default: Date.now }
 }, { versionKey: false });
 
+const PasswordResetSchema = new mongoose.Schema({
+  tokenHash: { type: String, index: { sparse: true } },
+  expiresAt: Date,
+  requestedAt: Date,
+  email: String,
+  authVersion: Number
+}, { _id: false });
+
 // Customer Schema
 const CustomerSchema = new mongoose.Schema({
   username: String,
   password: { type: String, select: false },
+  passwordHashed: { type: Boolean, select: false },
+  passwordReset: { type: PasswordResetSchema, select: false },
   name: String,
   phone: String,
   email: String,
